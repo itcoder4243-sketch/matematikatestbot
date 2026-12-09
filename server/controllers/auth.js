@@ -73,6 +73,14 @@ route('POST', '/api/dev-login', ({ body, ip }) => {
   return loginResponse(user, ip);
 }, { auth: 'none' });
 
+// Mini App'dagi JavaScript xatolari (telefonda nima buzilganini ko'rish uchun). Faqat logga yoziladi, bazaga emas.
+route('POST', '/api/client-error', ({ body, ip, req }) => {
+  if (limited('ce:' + ip, [20, 60e3])) return { ok: false };
+  const s = (v, n) => String(v ?? '').replace(/[\r\n]+/g, ' ').slice(0, n);
+  console.warn(`[mijoz-xato] ${s(body.page, 60)} | ${s(body.message, 300)} | ${s(body.where, 200)} | tg=${s(body.tg, 20)} | ${s(req.headers['user-agent'], 160)}`);
+  return { ok: true };
+}, { auth: 'none', body: 4e3 });
+
 route('POST', '/api/logout', ({ token }) => { sessions.revoke(token); return { ok: true }; }, { auth: 'session' });
 
 route('GET', '/api/config', () => ({

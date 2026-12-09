@@ -1,5 +1,5 @@
 // Admin panel — kirish nuqtasi: Telegram orqali kirish, rolni tekshirish, menyu va bo'limlar.
-import { tg, html, mount, ensureLogin, initTelegram, sheet, $, $$, toast, api, logout, avatar } from '../components/core.js';
+import { tg, html, mount, ensureLogin, initTelegram, sheet, $, $$, toast, api, logout, avatar, reportError } from '../components/core.js';
 import { A, isSuper } from '../admin/common.js';
 import { renderOverview } from '../admin/dashboard.js';
 import { renderStudents } from '../admin/students.js';
@@ -76,6 +76,7 @@ async function router() {
 
 function showError(e) {
   if (e?.status === 401) { boot(); return; }
+  reportError(`admin sahifa: ${e?.status || ''} ${e?.message || e}`);
   mount(A.content, html`<div class="panel locked-note"><div style="font-size:40px">⚠️</div><p>${e?.message || 'Xatolik yuz berdi'}</p>
     <button class="a-btn" id="a-retry" style="margin-top:12px">Qayta urinish</button></div>`);
   $('#a-retry', A.content).onclick = router;
@@ -101,8 +102,9 @@ async function boot() {
     await ensureLogin(devPrompt);
     A.me = await api('/api/admin/me');
   } catch (e) {
+    reportError(`admin kirish: ${e.status || ''} ${e.reason || ''} ${e.message || e}`);
     if (e.reason === 'telegram_only') return fatal('Telegram orqali oching', "Admin panel faqat Telegram bot ichida ochiladi: botga /start yozing va «⚙️ ADMIN PANEL» tugmasini bosing.");
-    if (e.status === 401 || e.status === 403) return fatal("Ruxsat yo'q", "Siz admin emassiz. Admin huquqini faqat SUPERADMIN beradi.");
+    if (e.status === 401 || e.status === 403) return fatal("Ruxsat yo'q", `Siz admin emassiz. Admin huquqini faqat SUPERADMIN beradi.${tg?.initDataUnsafe?.user?.id ? ` Sizning Telegram ID: ${tg.initDataUnsafe.user.id}` : ''}`);
     return fatal("Kirib bo'lmadi", e.message);
   }
   renderShell();

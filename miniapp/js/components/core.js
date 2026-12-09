@@ -18,9 +18,49 @@ export function mount(el, h) { el.innerHTML = toStr(h); renderMath(el); return e
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
-// ---------------------------------------------------------------- matematika (KaTeX)
+// ---------------------------------------------------------------- shriftlar va matematika (KaTeX)
+// Tashqi fayllar sahifa ochilishini to'smaydi: avval tizim shrifti bilan chiziladi, keyin almashadi.
+(function loadFonts() {
+  const fam = document.body?.classList.contains('admin') ? 'family=Nunito:wght@600;700;800;900' : 'family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800;900';
+  const l = document.createElement('link');
+  l.rel = 'stylesheet';
+  l.href = `https://fonts.googleapis.com/css2?${fam}&display=swap`;
+  document.head.append(l);
+}());
+
+// Telefonda yuz bergan JavaScript xatolari server logiga yuboriladi (bir sahifadan ko'pi bilan 5 ta)
+let reported = 0;
+export function reportError(message, where = '') {
+  if (reported++ >= 5) return;
+  try {
+    fetch('/api/client-error', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ page: location.pathname + location.hash, message: String(message ?? '').slice(0, 300), where: String(where ?? '').slice(0, 200),
+        tg: window.Telegram?.WebApp?.version || "yo'q" }) }).catch(() => {});
+  } catch { /* xabar yuborilmasa ham ilova ishlashda davom etadi */ }
+}
+window.addEventListener('error', (e) => reportError(e.message, `${e.filename || ''}:${e.lineno || ''}:${e.colno || ''}`));
+window.addEventListener('unhandledrejection', (e) => reportError(e.reason?.message || e.reason, String(e.reason?.stack || '').split('\n')[1]));
+
+// KaTeX faqat matnda formula ($...$ yoki \(...\)) uchraganda yuklanadi
+const KATEX = 'https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/';
+let katexLoading = null;
+function loadKatex() {
+  if (katexLoading) return katexLoading;
+  const css = document.createElement('link');
+  css.rel = 'stylesheet';
+  css.href = KATEX + 'katex.min.css';
+  document.head.append(css);
+  const js = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.append(s); });
+  katexLoading = js(KATEX + 'katex.min.js').then(() => js(KATEX + 'contrib/auto-render.min.js')).catch(() => { /* formulalar matn holida qoladi */ });
+  return katexLoading;
+}
+
 export function renderMath(el) {
-  if (!window.renderMathInElement || !el) return;
+  if (!el) return;
+  if (!window.renderMathInElement) {
+    if (/\$|\\\(/.test(el.textContent)) loadKatex().then(() => { if (window.renderMathInElement && el.isConnected) renderMath(el); });
+    return;
+  }
   try {
     window.renderMathInElement(el, {
       delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }, { left: '\\(', right: '\\)', display: false }],

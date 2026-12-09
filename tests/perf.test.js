@@ -62,3 +62,19 @@ test('katta JSON javoblar va statik fayllar gzip bilan beriladi; versiyali fayll
   assert.match(s.headers['cache-control'], /immutable/);
   assert.equal((await rawGet(ctx.base + '/')).headers['cache-control'], 'no-cache');
 });
+
+test("sahifa tashqi fayllarni kutmaydi: Telegram skripti o'z serverdan, mijoz xatolari logga yoziladi", async () => {
+  const html = require('node:zlib').gunzipSync((await rawGet(ctx.base + '/')).body).toString();
+  assert.ok(!html.includes('telegram.org'), 'telegram.org kutilmaydi');
+  assert.ok(!/<link rel="stylesheet" href="https:/.test(html), 'tashqi CSS sahifani to\'smaydi');
+  const src = /src="(\/vendor\/telegram-web-app\.js\?v=[^"]+)"/.exec(html)[1];
+  const js = await rawGet(ctx.base + src);
+  assert.equal(js.status, 200);
+  assert.equal(js.headers['content-encoding'], 'gzip');
+  assert.match(require('node:zlib').gunzipSync(js.body).toString(), /WebApp/);
+
+  const r = await ctx.req('POST', '/api/client-error', { body: { page: '/#/run/1', message: 'TestXato: x is undefined', where: 'core.js:1:2', tg: '8.0' }, ip: '10.8.8.8' });
+  assert.equal(r.status, 200);
+  await new Promise((ok) => setTimeout(ok, 100));
+  assert.match(ctx.logs, /\[mijoz-xato\].*TestXato: x is undefined/);
+});

@@ -1,5 +1,5 @@
 // O'quvchi Mini App — kirish nuqtasi: Telegram orqali kirish, sinf tanlash, sahifalar marshrutizatori.
-import { tg, html, mount, ensureLogin, initTelegram, sheet, $, toast } from '../components/core.js';
+import { tg, html, mount, ensureLogin, initTelegram, sheet, $, toast, reportError } from '../components/core.js';
 import { mascot } from '../components/art.js';
 import { ctx, go, syncBackButton } from '../student/ctx.js';
 import { renderDashboard } from '../student/dashboard.js';
@@ -45,6 +45,7 @@ async function router() {
 
 function showError(e) {
   if (e?.reason === 'auth' || e?.status === 401) return boot();
+  reportError(`sahifa: ${e?.status || ''} ${e?.message || e}`);
   mount(ctx.root, html`<div class="splash"><div>${mascot(110, 'sad')}<h2 style="margin-top:12px">Xatolik yuz berdi</h2>
     <p class="muted">${e?.message || 'Nimadir noto\'g\'ri ketdi'}</p><button class="btn" id="retry">Qayta urinish</button></div></div>`);
   $('#retry', ctx.root).onclick = () => router();
@@ -69,6 +70,7 @@ async function boot() {
     ctx.me = await ensureLogin(devPrompt);
   } catch (e) {
     const telegramOnly = e.reason === 'telegram_only';
+    reportError(`kirish: ${e.status || ''} ${e.reason || ''} ${e.message || e}`);
     mount(ctx.root, html`<div class="splash"><div>${mascot(120, telegramOnly ? 'think' : 'sad')}
       <h2 style="margin-top:12px">${telegramOnly ? 'Telegram orqali oching' : 'Kirib bo\'lmadi'}</h2>
       <p class="muted">${telegramOnly ? "Bu ilova faqat Telegram bot ichida ishlaydi. Botga /start yozing va «🚀 MATEMATIKANI BOSHLASH» tugmasini bosing." : e.message}</p>
