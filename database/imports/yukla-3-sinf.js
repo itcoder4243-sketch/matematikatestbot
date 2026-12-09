@@ -1,4 +1,4 @@
-// 3-sinf 1–3-testlarni platformaga yuklash (bir martalik buyruq, qayta ishga tushirish xavfsiz).
+// 3-sinf 1–4-testlarni platformaga yuklash (bir martalik buyruq, qayta ishga tushirish xavfsiz).
 //   node database/imports/yukla-3-sinf.js            — barcha sinflarga (1–4) ochadi
 //   node database/imports/yukla-3-sinf.js --grades 3 — faqat 3-sinfga
 // Savollar admin bergan materialdan (PDF testlar) olingan; tasdiqlovchi sifatida SUPERADMIN_TG_IDS dagi
@@ -22,7 +22,10 @@ if (!admin) {
 db.open();
 const bank = require('../../server/services/questionbank');
 const audit = require('../../server/services/audit');
-const { TESTS, rows } = require('./3-sinf-01-03-testlar');
+// Har bir manba: 1–3-testlar va 4-test (8–9-darslar takrorlash). Yangi test qo'shilsa — shu ro'yxatga.
+const SOURCES = [require('./3-sinf-01-03-testlar'), require('./3-sinf-04-test')];
+const TESTS = Object.assign({}, ...SOURCES.map((x) => x.TESTS));
+const rows = () => [SOURCES[0].rows()[0], ...SOURCES.flatMap((x) => x.rows().slice(1))];
 const actor = { tg_id: admin };
 const testId = (title) => db.get('SELECT id FROM tests WHERE grade=3 AND lower(title)=lower(?)', title)?.id;
 const attachedCount = (id) => db.get('SELECT COUNT(*) n FROM test_questions WHERE test_id=?', id).n;
@@ -46,8 +49,8 @@ if (need.length) {
   bank.setActive(actor, imported, true);
 }
 
-// 3) ochish: belgilangan sinflarga faol qilinadi
-for (const title of Object.values(TESTS)) db.run("UPDATE tests SET status='active', open_grades=?, updated_at=? WHERE id=?", openGrades, now(), testId(title));
+// 3) ochish: yangi yuklangan testlar belgilangan sinflarga faol qilinadi (avvalgilarining sozlamasiga tegilmaydi)
+for (const title of need) db.run("UPDATE tests SET status='active', open_grades=?, updated_at=? WHERE id=?", openGrades, now(), testId(title));
 audit.log(actor, 'test.import_3sinf', null, { imported: imported.length, grades });
 
 for (const title of Object.values(TESTS)) {
