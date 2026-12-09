@@ -159,9 +159,24 @@ Platforma yangi o'rnatilganda guruh tanlanmagan bo'ladi: o'quvchilar «Platforma
    - **«Tasdiqlash — o'quvchilarga ko'rsatish»** belgisi. Belgilanmasa savol qoralama bo'lib qoladi va o'quvchilarga ko'rinmaydi.
    - O'ng tomonda o'quvchi qanday ko'rishi jonli ko'rsatiladi.
 4. Test sahifasida **▶ Faollashtirish** — testda kamida bitta tasdiqlangan savol bo'lishi kerak.
+   Ochilgan oynada test **qaysi sinflarga ochiq** bo'lishini belgilang (masalan, 3-sinf testini 1–4-sinflarning
+   hammasiga ochish mumkin). Testning o'z sinfi doim ochiq. Keyin o'zgartirish uchun faol testda **👥 Sinflar** tugmasi bor.
 
 Savolni istalgan vaqtda tahrirlash, faolsizlantirish yoki o'chirish mumkin. O'chirilgan savol bo'yicha o'quvchilarning eski natijalari tahlili saqlanib qoladi.
 Agar testga «savollar soni»dan ko'p savol biriktirilsa, har bir o'quvchiga ulardan tasodifiy tanlanadi.
+
+### Tayyor 3-sinf testlari (1–3-testlar, 75 ta savol)
+
+Darslik bo'yicha 3 ta test (`database/imports/3-sinf-01-03-testlar.js`, rasmlar `database/imports/rasmlar/`).
+Barcha savollar ochiq javobli: javob yoziladi, kataklar to'ldiriladi, juftliklar moslanadi yoki belgi qo'yiladi.
+Bir buyruq bilan yuklanadi, tasdiqlanadi va 1–4-sinflarga ochiladi (qayta ishga tushirilsa ikki marta yuklanmaydi):
+
+```bash
+node database/imports/yukla-3-sinf.js               # barcha sinflarga
+node database/imports/yukla-3-sinf.js --grades 3    # faqat 3-sinfga
+```
+
+Railway'da: `railway ssh -- node database/imports/yukla-3-sinf.js`. `SUPERADMIN_TG_IDS` sozlangan bo'lishi shart.
 
 ## Excel/CSV import formati
 
@@ -219,11 +234,12 @@ Javoblarni tekshirish: `0,5`, `0.5` va `1/2` bir xil; `1 1/2` = `1.5`; o'lchov b
 npm test
 ```
 
-34 ta avtomatik test (`tests/`): haqiqiy server alohida jarayonda va soxta Telegram API bilan ishga tushiriladi. Tekshiriladi:
+37 ta avtomatik test (`tests/`): haqiqiy server alohida jarayonda va soxta Telegram API bilan ishga tushiriladi. Tekshiriladi:
 - Telegram orqali kirish (to'g'ri, soxta, eskirgan imzo) va rollar;
 - yopiq guruh rejimi, CSRF, validatsiya, so'rovlarni cheklash;
 - 6 turdagi savol, to'g'ri javoblarning maxfiyligi, ball / foiz / baho / yulduz / XP hisobi;
 - savol, test va mavzu CRUD, import/eksport, hisobotlar;
+- testni bir nechta sinfga ochish; 3-sinf 1–3-testlarining importi va kalit javoblar bilan 100%;
 - zaxira va tiklash, server qayta ishga tushgandan keyin ma'lumotlarning saqlanishi;
 - bot `/start` va polling sozlamalari, token loglarga tushmasligi.
 
