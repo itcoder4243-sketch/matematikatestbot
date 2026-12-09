@@ -35,6 +35,7 @@ function cleanImage(v) {
   const s = String(v ?? '').trim();
   if (!s) return null;
   if (/^https:\/\/[^\s"'<>]{1,1000}$/.test(s)) return s;
+  if (/^\/media\/[0-9a-f]{32}\.(png|jpg|gif|webp|svg)$/.test(s)) return s; // avval yuklangan rasm
   // SVG ham ruxsat: <img> ichida SVG skriptlari bajarilmaydi
   if (/^data:image\/(png|jpe?g|gif|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(s) && s.length < 3e6) return s;
   bad("Rasm formati noto'g'ri (PNG/JPG/WebP/GIF/SVG, 2 MB gacha yoki https havola)");
@@ -298,7 +299,7 @@ function fromSheetRow(rec, lookup) {
 function toSheetRow(row, topicTitle, testTitles = []) {
   const q = parse(row);
   const r = { sinf: q.grade, mavzu: topicTitle || '', test: testTitles.join('; '), tur: q.kind, savol: q.text, javob: '', qoshimcha: '', murakkablik: q.difficulty,
-    izoh: q.explanation || '', yechim: q.steps.join(' | '), rasm: q.image && q.image.startsWith('https://') ? q.image : '' };
+    izoh: q.explanation || '', yechim: q.steps.join(' | '), rasm: q.image && /^(https:\/\/|\/media\/)/.test(q.image) ? q.image : '' };
   const set = (arr) => arr.forEach((v, i) => { r[LETTERS[i]] = v; });
   if (q.kind === 'mcq') { set(q.data.options); r.javob = LETTERS[q.answer.index]; }
   if (q.kind === 'number') { r.javob = q.answer.values.join('; '); r.qoshimcha = q.data.unit || ''; }

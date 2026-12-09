@@ -4,6 +4,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const zlib = require('node:zlib');
 const config = require('./config');
 const db = require('./database/db');
 const { HttpError, send } = require('./utils/http');
@@ -28,13 +29,26 @@ function loadStatic() {
       else if (MIME[path.extname(f.name)]) {
         let body = fs.readFileSync(fp);
         if (f.name.endsWith('.html')) body = Buffer.from(body.toString('utf8').replace(/(src|href)="(\/[\w./-]+\.(?:js|css))"/g, `$1="$2?v=${BUILD}"`));
-        map.set(`/${prefix}${f.name}`, { body, type: MIME[path.extname(f.name)], etag: `"${crypto.createHash('sha1').update(body).digest('base64url').slice(0, 20)}"` });
+        // matnli fayllar oldindan siqiladi (gzip) — tarmoqda 3–5 barobar kam
+        const gz = /^(text|application\/(json|manifest)|image\/svg)/.test(MIME[path.extname(f.name)]) ? zlib.gzipSync(body, { level: 9 }) : null;
+        map.set(`/${prefix}${f.name}`, { body, gz: gz && gz.length < body.length ? gz : null, type: MIME[path.extname(f.name)], etag: `"${crypto.createHash('sha1').update(body).digest('base64url').slice(0, 20)}"` });
       }
     }
   })(config.miniappDir, '');
   map.set('/', map.get('/index.html'));
   map.set('/admin', map.get('/admin.html'));
   return map;
+}
+
+// Savol rasmi: mazmuni o'zgarmaydi (id = sha256), shuning uchun bir yillik kesh
+function sendMedia(req, res, file) {
+  const m = require('./services/media').read(file);
+  if (!m) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Topilmadi'); }
+  const etag = `"${m.id}"`;
+  if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag }); return res.end(); }
+  res.writeHead(200, { 'Content-Type': m.mime, 'Content-Length': m.data.length, 'Cache-Control': 'public, max-age=31536000, immutable', ETag: etag,
+    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" }); // SVG to'g'ridan-to'g'ri ochilsa ham skript ishlamaydi
+  res.end(req.method === 'HEAD' ? undefined : m.data);
 }
 
 function housekeeping() {
@@ -51,6 +65,7 @@ function housekeeping() {
 async function startApp({ port = config.port, startBot = true } = {}) {
   fs.mkdirSync(config.dataDir, { recursive: true });
   db.open();
+  require('./services/media').migrateInline();
   require('./services/gamification').seedAchievements();
   require('./services/admins').bootstrap();
   if (config.seedOnStart) {
@@ -73,12 +88,17 @@ async function startApp({ port = config.port, startBot = true } = {}) {
       if (url.pathname.startsWith('/api/')) return await dispatch(req, res, url);
       if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
       if (limited('st:' + clientIp(req), LIMITS.static)) { res.writeHead(429); return res.end(); }
+      if (url.pathname.startsWith('/media/')) return sendMedia(req, res, url.pathname.slice(7));
       if (config.devMode && (url.pathname === '/' || url.pathname === '/admin')) STATIC = loadStatic(); // lokal sinovda fayllarni qayta o'qish
       const f = STATIC.get(url.pathname);
       if (!f) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Topilmadi'); }
       if (req.headers['if-none-match'] === f.etag) { res.writeHead(304, { ETag: f.etag }); return res.end(); }
-      res.writeHead(200, { 'Content-Type': f.type, 'Content-Length': f.body.length, 'Cache-Control': 'no-cache', ETag: f.etag });
-      res.end(req.method === 'HEAD' ? undefined : f.body);
+      const zip = f.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+      const out = zip ? f.gz : f.body;
+      // ?v=<build> bilan so'ralgan JS/CSS o'zgarmaydi — brauzer bir yil keshlaydi; HTML har safar tekshiriladi
+      const cache = url.searchParams.has('v') && !f.type.startsWith('text/html') ? 'public, max-age=31536000, immutable' : 'no-cache';
+      res.writeHead(200, { 'Content-Type': f.type, 'Content-Length': out.length, 'Cache-Control': cache, ETag: f.etag, Vary: 'Accept-Encoding', ...(zip ? { 'Content-Encoding': 'gzip' } : {}) });
+      res.end(req.method === 'HEAD' ? undefined : out);
     } catch (e) {
       if (!(e instanceof HttpError)) console.error(new Date().toISOString(), req.method, url.pathname, e);
       if (!res.headersSent) send(res, e.code || 500, { error: e instanceof HttpError ? e.message : 'Server xatosi. Birozdan so\'ng urinib ko\'ring.', reason: e.reason });

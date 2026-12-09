@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "description": "PRESIDENT SCHOOL MATHEMATICS — 1–4-sinflar uchun Telegram bot + Mini App matematika platformasi",
+  "author": "Nurbek Soliyev <soliyevnurbek4243@gmail.com>",
+  "license": "UNLICENSED",
   "main": "start.js",
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning start.js",

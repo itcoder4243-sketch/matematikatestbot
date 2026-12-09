@@ -1,5 +1,7 @@
 # 🧮 PRESIDENT SCHOOL MATHEMATICS
 
+**Muallif:** Nurbek Soliyev · © 2026 · Barcha huquqlar himoyalangan ([LICENSE](LICENSE))
+
 1–4-sinf o'quvchilarini Prezident maktablariga tayyorlash uchun matematika platformasi.
 Platforma faqat **Telegram bot + Telegram Mini App** dan iborat (ommaviy veb-sayt yo'q). Admin panel ham Mini App ichida, Telegram orqali kiriladi.
 
@@ -280,3 +282,12 @@ president-math/
 | Guruh ro'yxatda yo'q | Botni guruhga qo'shing va admin qiling, keyin sahifani yangilang. |
 | Deploy'dan keyin ma'lumot yo'qoldi | Railway Volume `/data` ga ulanmagan va `DATA_DIR=/data` berilmagan. |
 | Admin panelga kira olmayman | ID `SUPERADMIN_TG_IDS` da bormi? Botga `/start` yozib, «⚙️ ADMIN PANEL» orqali oching. |
+
+---
+
+## Muallif
+
+<p align="center"><img src="docs/sertifikat.svg" alt="Mualliflik sertifikati — Nurbek Soliyev" width="720"></p>
+
+Loyiha muallifi va egasi — **Nurbek Soliyev** ([soliyevnurbek4243@gmail.com](mailto:soliyevnurbek4243@gmail.com)).
+Manba kodi, dizayn va test materiallaridan muallifning yozma ruxsatisiz foydalanish taqiqlanadi — [LICENSE](LICENSE).

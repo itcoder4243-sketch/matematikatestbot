@@ -3,6 +3,7 @@
 // (active=1) keyin ko'rinadi. Har bir savol sinf, mavzu va kamida bitta testga biriktiriladi.
 'use strict';
 const { get, all, run, tx } = require('../database/db');
+const media = require('./media');
 const { now } = require('../utils/time');
 const { bad, notFound, HttpError } = require('../utils/http');
 const Q = require('./questions');
@@ -34,6 +35,7 @@ function attach(questionId, testIds) {
 
 function insert(actor, input) {
   const q = Q.normalize(input);
+  q.image = media.store(q.image);
   const testIds = checkLinks(q, input.test_ids);
   const t = now();
   const r = run(`INSERT INTO questions(grade, topic_id, kind, text, image, data, answer, explanation, steps, difficulty, active, created_by, approved_by, approved_at, created_at, updated_at)
@@ -51,6 +53,7 @@ function update(actor, id, input) {
     const old = get('SELECT * FROM questions WHERE id=?', id);
     if (!old) notFound('Savol topilmadi');
     const q = Q.normalize(input);
+    q.image = media.store(q.image);
     const testIds = checkLinks(q, input.test_ids);
     const approve = q.active && !old.active;
     run(`UPDATE questions SET grade=?, topic_id=?, kind=?, text=?, image=?, data=?, answer=?, explanation=?, steps=?, difficulty=?, active=?,
