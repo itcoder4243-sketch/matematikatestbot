@@ -1,0 +1,110 @@
+/* O'quvchi interfeysi: yumshoq, quvnoq va jonli uslub — bolalarni bosmaydigan pastel ranglar,
+   «sakrab chiqadigan» kartalar, bosilganda siqiladigan tugmalar, yumaloq shrift.
+   Faqat index.html'ga ulanadi (admin panelga ta'sir qilmaydi). */
+:root {
+  --font-fun: 'Fredoka', 'Nunito', system-ui, sans-serif;
+  --bg: #f3f0ff;
+  --radius: 24px; --radius-sm: 16px;
+  --soft: 0 8px 0 rgba(123, 92, 240, .10), 0 14px 28px -14px rgba(80, 60, 180, .35);
+}
+body {
+  background:
+    radial-gradient(circle at 4% 22%, rgba(255, 201, 60, .16), transparent 70px),
+    radial-gradient(circle at 98% 50%, rgba(34, 197, 94, .10), transparent 90px),
+    radial-gradient(circle at 6% 86%, rgba(236, 72, 153, .09), transparent 80px),
+    linear-gradient(180deg, #f6f3ff 0%, #eef6ff 100%);
+  background-attachment: fixed;
+}
+h1, h2, h3, .section-title, .hero-name, .brand, .brand-big, .q-num, .math-big, .result-ring, .timer, .tile b, .st b, .btn, .key {
+  font-family: var(--font-fun);
+}
+h1, h2, h3, .tile b, .hero-name { font-weight: 600; letter-spacing: .2px; }
+
+/* ---------- jonli paydo bo'lish ---------- */
+@keyframes popIn { 0% { opacity: 0; transform: translateY(14px) scale(.94); } 70% { transform: translateY(-3px) scale(1.02); } 100% { opacity: 1; transform: none; } }
+@keyframes wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-8deg); } 75% { transform: rotate(8deg); } }
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes cheer { 0% { opacity: 0; transform: translateY(8px) scale(.8); } 20% { opacity: 1; transform: translateY(0) scale(1.08); } 35% { transform: scale(1); } 85% { opacity: 1; } 100% { opacity: 0; transform: translateY(-6px); } }
+.menu > *, .item, .daily-card, .st, .question, .note, .grade-card, .lb-row, .review-card { animation: popIn .45s cubic-bezier(.3, 1.4, .5, 1) both; }
+.menu > :nth-child(2), .st:nth-child(2), .item:nth-child(2) { animation-delay: .05s; }
+.menu > :nth-child(3), .st:nth-child(3), .item:nth-child(3) { animation-delay: .10s; }
+.menu > :nth-child(4), .st:nth-child(4), .item:nth-child(4) { animation-delay: .15s; }
+.menu > :nth-child(5), .item:nth-child(5) { animation-delay: .20s; }
+.menu > :nth-child(6), .item:nth-child(6) { animation-delay: .25s; }
+.menu > :nth-child(7) { animation-delay: .30s; }
+
+/* ---------- hero: salomlashish ---------- */
+.hero { border-radius: 0 0 34px 34px; background: linear-gradient(135deg, #5b7cfa 0%, #8b6cf6 55%, #ec6fb5 100%); }
+.hero-hello { position: relative; z-index: 1; margin-top: 12px; display: flex; align-items: center; gap: 10px; background: rgba(255, 255, 255, .18);
+  border-radius: 18px; padding: 10px 14px; color: #fff; font-weight: 800; font-size: 15px; }
+.hero-hello .wave { font-size: 26px; display: inline-block; transform-origin: 70% 80%; animation: wiggle 1.6s ease-in-out 2; }
+.st { border-radius: 18px; }
+.st .em { display: inline-block; animation: bob 2.8s ease-in-out infinite; }
+.st:nth-child(2) .em { animation-delay: .4s; } .st:nth-child(3) .em { animation-delay: .8s; } .st:nth-child(4) .em { animation-delay: 1.2s; }
+
+/* ---------- menyu plitkalari: har biri o'z rangida ---------- */
+.tile {
+  background: linear-gradient(160deg, #fff 35%, color-mix(in srgb, var(--tc) 14%, #fff) 100%);
+  border: 2px solid color-mix(in srgb, var(--tc) 22%, #fff);
+  box-shadow: 0 6px 0 color-mix(in srgb, var(--tc) 28%, #fff), 0 14px 24px -16px var(--tc);
+  border-radius: 24px; transition: transform .12s cubic-bezier(.3, 1.6, .5, 1), box-shadow .12s;
+}
+.tile:active { transform: translateY(5px) scale(.97); box-shadow: 0 1px 0 color-mix(in srgb, var(--tc) 28%, #fff); }
+.tile .ti { border-radius: 18px; transition: transform .2s; }
+.tile:hover .ti, .tile:focus-visible .ti { animation: wiggle .5s ease-in-out; }
+.tile small { font-size: 12.5px; }
+.section-title { font-size: 19px; }
+
+/* ---------- ro'yxat kartalari ---------- */
+.item { border-radius: 24px; box-shadow: var(--soft); border: 2px solid #ece7ff; }
+.item .ic { background: linear-gradient(135deg, #fff1c7, #ffd9ec); animation: bob 3s ease-in-out infinite; }
+.item:active { transform: scale(.98); }
+.chip.iq { background: linear-gradient(90deg, #ffe6a7, #ffc9e4); color: #7a2e5a; }
+
+/* ---------- tugmalar: bosilganda siqiladi ---------- */
+.btn { border-radius: 18px; font-weight: 600; font-size: 17px; letter-spacing: .3px; transition: transform .1s cubic-bezier(.3, 1.6, .5, 1), box-shadow .1s; }
+.btn:active { transform: translateY(4px) scale(.98); }
+.icon-btn:active { transform: scale(.9); }
+
+/* ---------- test ishlash ---------- */
+.question { border-radius: 26px; border: 2px solid #ece7ff; box-shadow: var(--soft); position: relative; overflow: hidden; }
+.question::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 6px; background: linear-gradient(90deg, #5b7cfa, #8b6cf6, #ec6fb5, #ffc93c); }
+.q-num { background: linear-gradient(135deg, #5b7cfa, #8b6cf6); }
+.q-text { font-size: 19px; font-weight: 800; line-height: 1.5; }
+.q-img { border-radius: 18px; background: #fff; border: 2px dashed #ddd5ff; padding: 6px; }
+.ans-input, .seq-i { border-radius: 16px !important; transition: transform .15s, box-shadow .15s, background .15s; }
+.seq-i.blank.act, .ans-input:focus { background: #fff8e1; box-shadow: 0 0 0 4px rgba(255, 201, 60, .45); transform: scale(1.04); outline: none; }
+.seq-i:not(.blank) { background: #f1edff; color: #5b3fd0; }
+.key {
+  border-radius: 18px; font-weight: 600; font-size: 22px; background: #fff;
+  box-shadow: 0 5px 0 #ddd5ff, 0 10px 18px -12px rgba(80, 60, 180, .5); transition: transform .07s, box-shadow .07s;
+}
+.key:active { transform: translateY(5px); box-shadow: 0 0 0 #ddd5ff; background: #f1edff; }
+.key.alt { background: #fff6dc; box-shadow: 0 5px 0 #ffe29a; }
+.key.del { background: #ffeef3; box-shadow: 0 5px 0 #ffc7d6; }
+.cmp-btn { border-radius: 18px; transition: transform .1s; }
+.cmp-btn:active, .opt:active, .mi:active { transform: scale(.95); }
+.mi.paired { animation: popIn .3s both; }
+.qdot { transition: transform .15s; }
+.qdot.cur { transform: scale(1.15); }
+.qdot.done { background: linear-gradient(135deg, #34d399, #22c55e); color: #fff; }
+.run-progress .bar { height: 14px; border-radius: 99px; background: #e6e0ff; overflow: visible; }
+.run-progress .bar i { position: relative; border-radius: 99px; background: linear-gradient(90deg, #ffc93c, #fb923c, #ec6fb5); }
+.run-progress .bar i::after { content: '🚀'; position: absolute; right: -12px; top: 50%; transform: translateY(-50%) rotate(45deg); font-size: 18px; }
+
+/* Javob yozilganda chiqadigan quvnoq pufakcha (to'g'ri-noto'g'riligini aytmaydi) */
+.cheer { position: fixed; left: 50%; bottom: calc(92px + var(--safe-b)); translate: -50% 0; z-index: 30; pointer-events: none;
+  background: #fff; color: #5b3fd0; font: 600 16px var(--font-fun); padding: 8px 16px; border-radius: 99px;
+  box-shadow: 0 8px 22px -8px rgba(80, 60, 180, .55); border: 2px solid #ece7ff; animation: cheer 1.5s ease both; white-space: nowrap; }
+
+/* ---------- natija va boshqa ---------- */
+.motiv h2 { font-size: 26px; }
+.motiv > div:first-child { display: inline-block; animation: wiggle 1s ease-in-out 2; }
+.res-cell { border-radius: 18px; }
+.toast { border-radius: 18px; font-family: var(--font-fun); font-weight: 500; }
+.sheet { border-radius: 28px 28px 0 0; }
+.empty .mascot { animation: bob 2.6s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

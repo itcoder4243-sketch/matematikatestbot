@@ -163,14 +163,15 @@ const testRow = (id) => get(`SELECT t.*, tp.title topic_title,
     (SELECT COUNT(*) FROM test_attempts a WHERE a.test_id=t.id AND a.finished_at IS NOT NULL) attempts,
     (SELECT AVG(percent) FROM test_attempts a WHERE a.test_id=t.id AND a.finished_at IS NOT NULL) avg
   FROM tests t LEFT JOIN topics tp ON tp.id=t.topic_id WHERE t.id=?`, id);
+const withGrades = (t) => t && { ...t, grades: String(t.open_grades || t.grade).split(',').map(Number) };
 
 route('GET', '/api/admin/tests', ({ query }) => {
   const g = V.grade(query.get('grade'), true);
-  return all('SELECT id FROM tests WHERE (? IS NULL OR grade=?) ORDER BY grade, created_at DESC', g, g).map((r) => testRow(r.id));
+  return all('SELECT id FROM tests WHERE (? IS NULL OR grade=?) ORDER BY grade, created_at DESC', g, g).map((r) => withGrades(testRow(r.id)));
 }, ADMIN);
 
 route('GET', '/api/admin/tests/:id', ({ params }) => {
-  const t = testRow(V.id(params.id));
+  const t = withGrades(testRow(V.id(params.id)));
   if (!t) notFound('Test topilmadi');
   t.questions = all(`SELECT q.id, q.kind, q.text, q.difficulty, q.active, tp.title topic_title, tq.pos FROM test_questions tq
     JOIN questions q ON q.id=tq.question_id LEFT JOIN topics tp ON tp.id=q.topic_id WHERE tq.test_id=? ORDER BY tq.pos, q.id`, t.id);
@@ -189,6 +190,10 @@ function testFields(b) {
     status: V.oneOf(b.status || 'draft', ['draft', 'active', 'closed'], 'Holat'),
     shuffle: b.shuffle === undefined ? 1 : (V.bool(b.shuffle) ? 1 : 0),
   };
+  // Qaysi sinflarga ochiq: massiv yoki '1,2,3' qatori; testning o'z sinfi doim kiradi
+  const og = Array.isArray(b.open_grades) ? b.open_grades : b.open_grades ? String(b.open_grades).split(',') : [];
+  const set = new Set([f.grade, ...og.map((x) => V.grade(x))]);
+  f.open_grades = set.size > 1 ? [...set].sort().join(',') : null;
   if (f.topic_id) {
     const tp = get('SELECT grade FROM topics WHERE id=?', f.topic_id);
     if (!tp) bad('Mavzu topilmadi');
@@ -205,10 +210,10 @@ function assertActivatable(id, status) {
 
 route('POST', '/api/admin/tests', (ctx) => {
   const f = testFields({ ...ctx.body, status: ctx.body.status === 'active' ? 'draft' : ctx.body.status }); // yangi test savolsiz — faol bo'la olmaydi
-  const r = run(`INSERT INTO tests(title, description, grade, topic_id, question_count, time_limit_sec, difficulty, status, shuffle, created_by, created_at, updated_at)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, f.title, f.description, f.grade, f.topic_id, f.question_count, f.time_limit_sec, f.difficulty, f.status, f.shuffle, ctx.admin.tg_id, now(), now());
+  const r = run(`INSERT INTO tests(title, description, grade, topic_id, question_count, time_limit_sec, difficulty, status, shuffle, open_grades, created_by, created_at, updated_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, f.title, f.description, f.grade, f.topic_id, f.question_count, f.time_limit_sec, f.difficulty, f.status, f.shuffle, f.open_grades, ctx.admin.tg_id, now(), now());
   L(ctx, 'test.create', r.lastInsertRowid, f);
-  return testRow(r.lastInsertRowid);
+  return withGrades(testRow(r.lastInsertRowid));
 }, ADMIN);
 
 route('PATCH', '/api/admin/tests/:id', (ctx) => {
@@ -218,10 +223,10 @@ route('PATCH', '/api/admin/tests/:id', (ctx) => {
   const f = testFields({ ...t, ...ctx.body });
   if (f.grade !== t.grade && get('SELECT 1 FROM test_questions WHERE test_id=?', id)) bad("Testga savollar biriktirilgan — sinfini o'zgartirib bo'lmaydi");
   assertActivatable(id, f.status);
-  run(`UPDATE tests SET title=?, description=?, grade=?, topic_id=?, question_count=?, time_limit_sec=?, difficulty=?, status=?, shuffle=?, updated_at=? WHERE id=?`,
-    f.title, f.description, f.grade, f.topic_id, f.question_count, f.time_limit_sec, f.difficulty, f.status, f.shuffle, now(), id);
+  run(`UPDATE tests SET title=?, description=?, grade=?, topic_id=?, question_count=?, time_limit_sec=?, difficulty=?, status=?, shuffle=?, open_grades=?, updated_at=? WHERE id=?`,
+    f.title, f.description, f.grade, f.topic_id, f.question_count, f.time_limit_sec, f.difficulty, f.status, f.shuffle, f.open_grades, now(), id);
   L(ctx, 'test.update', id, f);
-  return testRow(id);
+  return withGrades(testRow(id));
 }, ADMIN);
 
 route('DELETE', '/api/admin/tests/:id', (ctx) => {

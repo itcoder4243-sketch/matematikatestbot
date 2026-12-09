@@ -72,6 +72,7 @@ export async function renderRunner(id) {
       pending.delete(pos);
       const s = $('#saved');
       if (s) { s.textContent = '✓ Saqlandi'; clearTimeout(s._t); s._t = setTimeout(() => { s.textContent = ''; }, 1200); }
+      if (isAnswered(v)) cheer(answeredCount() === total ? 'Hammasiga javob berdingiz! 🎉' : null);
     } catch (e) {
       if (e.status === 409) { stop(); toast(e.message, 'err', 4000); go(`/result/${id}`, true); return; }
       toast(e.message, 'err');
@@ -90,7 +91,7 @@ export async function renderRunner(id) {
     if (!auto) {
       const left = total - answeredCount();
       const ok = await confirmBox({ emoji: left ? '🤔' : '🏁', title: 'Testni yakunlaysizmi?',
-        text: left ? `Yana ${left} ta savolga javob bermadingiz. Javobsiz savollar noto'g'ri hisoblanadi.` : "Barcha savollarga javob berdingiz. Natijani ko'ramizmi?",
+        text: left ? `Yana ${left} ta savolga javob bermadingiz. Javob yozilmagan savollarga ball berilmaydi.` : "Barcha savollarga javob berdingiz. Natijani ko'ramizmi?",
         ok: 'Ha, yakunlash', cancel: 'Davom etish' });
       if (!ok) return;
     }
@@ -116,7 +117,7 @@ export async function renderRunner(id) {
     const left = Math.round((st.deadline_at - (Date.now() + offset)) / 1000);
     tEl.querySelector('span').textContent = fmtTime(left);
     if (left <= 60 && !warned) { warned = true; tEl.classList.add('warn'); haptic('warning'); toast('⏰ 1 daqiqa qoldi!', '', 2500); }
-    if (left <= 0) { toast('⏰ Vaqt tugadi! Javoblaringiz saqlandi.', '', 3500); finish(true); }
+    if (left <= 0) { toast('⏰ Vaqt tugadi! Barcha javoblaringiz saqlandi 👍', '', 3500); finish(true); }
   };
   const iv = setInterval(tick, 500);
   tick();
@@ -137,6 +138,20 @@ export async function renderRunner(id) {
 
   drawQuestion();
   return () => { stop(); flush(); };
+}
+
+// Javob yozilganda quvnoq pufakcha: faqat rag'bat, to'g'ri-noto'g'riligini aytmaydi
+const CHEERS = ["Zo'r! 👍", 'Davom eting! 🚀', 'Ajoyib! ✨', 'Barakalla! 🌟', 'Super! 💪', "Olg'a! 🏃", 'Kallangiz ishlayapti! 🧠'];
+let lastCheer = 0;
+function cheer(text = null) {
+  if (!text && Date.now() - lastCheer < 2500) return;
+  lastCheer = Date.now();
+  document.querySelector('.cheer')?.remove();
+  const el = document.createElement('div');
+  el.className = 'cheer';
+  el.textContent = text || CHEERS[Math.floor(Math.random() * CHEERS.length)];
+  document.body.append(el);
+  setTimeout(() => el.remove(), 1600);
 }
 
 function isAnswered(v) {

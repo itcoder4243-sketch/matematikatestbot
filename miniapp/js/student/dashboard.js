@@ -4,13 +4,18 @@ import { icon, floatingSymbols } from '../components/art.js';
 import { ctx, refreshMe } from './ctx.js';
 
 const MENU = [
-  { go: '/tests', t: 'Test ishlash', s: 'Ustoz testlari', ic: 'test', c: '#2f5bea' },
-  { go: '/topics', t: 'Mavzular', s: "Mavzu bo'yicha mashq", ic: 'book', c: '#7b5cf0' },
-  { go: '/daily', t: 'Kun savoli', s: 'Har kuni yangi', ic: 'target', c: '#f59e0b' },
-  { go: '/leaderboard', t: 'Reyting', s: 'Yetakchilar', ic: 'trophy', c: '#ef8a1f' },
-  { go: '/results', t: 'Natijalarim', s: 'Statistika', ic: 'chart', c: '#22c55e' },
-  { go: '/achievements', t: 'Yutuqlarim', s: 'Nishonlar', ic: 'medal', c: '#ec4899' },
+  { go: '/tests', t: 'Testlar', s: 'Ustoz tayyorlagan jumboqlar', ic: 'test', c: '#5b7cfa' },
+  { go: '/topics', t: 'Mavzular', s: "O'rganamiz va mashq qilamiz", ic: 'book', c: '#8b6cf6' },
+  { go: '/daily', t: 'Kun savoli', s: 'Har kuni bitta sir', ic: 'target', c: '#f59e0b' },
+  { go: '/leaderboard', t: 'Reyting', s: 'Kim oldinda?', ic: 'trophy', c: '#ef8a1f' },
+  { go: '/results', t: 'Natijalarim', s: "Qanchalik o'sdim?", ic: 'chart', c: '#22c55e' },
+  { go: '/achievements', t: 'Yutuqlarim', s: "To'plagan nishonlarim", ic: 'medal', c: '#ec4899' },
 ];
+
+// Har kirganda boshqacha, iliq salomlashish
+const HELLO = ["Bugun yangi jumboqlarni yechamizmi? 🧩", "Miyangizni charxlashga tayyormisiz? 🧠", 'Bugun ham kashfiyotlar kuni! 🔭',
+  "Har bir masala — kichik sarguzasht! 🚀", "Siz bugun ham zo'r natija ko'rsatasiz! 🌟"];
+const hello = () => HELLO[Math.floor(Math.random() * HELLO.length)];
 
 export async function renderDashboard() {
   const d = await api('/api/dashboard');
@@ -28,25 +33,26 @@ export async function renderDashboard() {
         <div class="bar"><i style="width:${lv.progress}%"></i></div></div>
       <div class="stats4">
         <div class="st"><span class="em">⚡</span><b>${num(m.xp)}</b><span>XP</span></div>
-        <div class="st"><span class="em">⭐</span><b>${num(m.stars)}</b><span>Yulduz</span></div>
-        <div class="st"><span class="em">🏆</span><b>${m.rank ? '#' + m.rank : '—'}</b><span>O'rin</span></div>
-        <div class="st"><span class="em">🔥</span><b>${m.streak}</b><span>Faol kun</span></div>
+        <div class="st"><span class="em">⭐</span><b>${num(m.stars)}</b><span>Yulduzlar</span></div>
+        <div class="st"><span class="em">🏆</span><b>${m.rank ? '#' + m.rank : '—'}</b><span>O'rnim</span></div>
+        <div class="st"><span class="em">🔥</span><b>${m.streak}</b><span>Ketma-ket</span></div>
       </div>
+      <div class="hero-hello"><span class="wave">👋</span><span>Salom, ${m.first_name || m.name}! ${hello()}</span></div>
     </div>
     ${d.note ? html`<div class="note">📢 ${d.note}</div>` : ''}
     ${d.daily.available ? html`<button class="daily-card ${d.daily.answered ? 'done' : ''}" data-go="/daily" style="width:calc(100% - 32px)">
       <span class="big">${d.daily.answered ? (d.daily.is_correct ? '✅' : '📖') : '🎯'}</span>
       <span class="grow" style="text-align:left"><h3>Kun savoli</h3><span class="small" style="font-weight:800">${d.daily.answered
         ? (d.daily.is_correct ? "Barakalla! Ertaga yangi savol bo'ladi" : "Yechimni ko'rib chiqing — ertaga yana urinib ko'ring")
-        : 'Bugungi savolga javob bering va XP oling!'}</span></span>
+        : "Bugungi sirli savolni yeching va XP yuting! ✨"}</span></span>
       <span style="font-size:22px">›</span></button>` : ''}
-    <div class="section-title" style="padding:0 16px">Bugun nima qilamiz? <span class="chip purple">Hafta: +${num(d.week_xp)} XP</span></div>
+    <div class="section-title" style="padding:0 16px">Bugun nima qilamiz? ✨ <span class="chip purple">Hafta: +${num(d.week_xp)} XP</span></div>
     <div class="menu">
       ${MENU.map((x) => html`<button class="tile" data-go="${x.go}" style="--tc:${x.c}">
         <span class="ti">${icon[x.ic](26)}</span><b>${x.t}</b><small>${x.s}</small>
         ${x.go === '/tests' && d.tests.length ? html`<span class="tag chip">${d.tests.length}${d.tests.length >= 3 ? '+' : ''}</span>` : ''}</button>`)}
       <button class="tile wide" data-go="/profile" style="--tc:#14213d"><span class="ti">${icon.user(26)}</span>
-        <span class="grow"><b>Profil</b><br><small>Sozlamalar va bildirishnomalar</small></span><span style="font-size:22px;color:var(--muted)">›</span></button>
+        <span class="grow"><b>Profil</b><br><small>Mening sahifam</small></span><span style="font-size:22px;color:var(--muted)">›</span></button>
     </div>
     ${d.recent.length ? html`<div class="section-title" style="padding:0 16px">So'nggi natijalar</div>
       <div style="padding:0 16px">${d.recent.map((r) => html`<button class="item" data-go="/result/${r.id}">

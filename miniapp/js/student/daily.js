@@ -19,7 +19,7 @@ export async function renderDaily() {
     const r = { ...d.question, answer: d.answer, correct: d.is_correct, ...d };
     mount(ctx.root, html`${topbar('🎯 Kun savoli')}<div class="page">${head}
       <div class="card"><div class="center" style="font-size:42px">${d.is_correct ? '🎉' : '📖'}</div>
-        <h2 class="center">${d.is_correct ? "Barakalla! To'g'ri javob!" : "Bu safar xato bo'ldi — yechimni o'rganamiz"}</h2>
+        <h2 class="center">${d.is_correct ? "Barakalla! To'g'ri javob!" : "Hechqisi yo'q! Yechimni birga ko'ramiz 🤗"}</h2>
         ${d.question.text ? html`<div class="q-text">${d.question.text}</div>` : ''}
         ${d.question.image ? html`<div class="q-img"><img src="${d.question.image}" alt=""></div>` : ''}
         ${d.question.kind === 'sequence' ? html`<div class="ans-compare"><div class="ac ${d.is_correct ? 'good' : 'bad'}"><span>Sizning javobingiz</span><b>${d.user_text}</b></div>
@@ -38,7 +38,7 @@ export async function renderDaily() {
     try {
       const r = await api('/api/daily/answer', { body: { answer } });
       haptic(r.is_correct ? 'success' : 'error');
-      toast(r.is_correct ? `🎉 To'g'ri! +${r.xp} XP` : `Xato bo'ldi. +${r.xp} XP urinish uchun`, r.is_correct ? 'ok' : '');
+      toast(r.is_correct ? `🎉 To'g'ri! +${r.xp} XP` : `Bu safar chiqmadi, lekin urinish uchun +${r.xp} XP 💪`, r.is_correct ? 'ok' : '');
       renderDaily();
     } catch (e) { toast(e.message, 'err'); $('#send').disabled = false; }
   };

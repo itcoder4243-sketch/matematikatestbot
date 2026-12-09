@@ -50,13 +50,17 @@ function create(user, { mode, testId = null, topicId = null, title, rows, timeLi
   });
 }
 
+// Test o'quvchi sinfiga ochiqmi: open_grades bo'sh bo'lsa — faqat testning o'z sinfi
+const OPEN_SQL = "instr(',' || COALESCE(t.open_grades, t.grade) || ',', ',' || CAST(? AS INTEGER) || ',') > 0";
+const openFor = (test, grade) => String(test.open_grades || test.grade).split(',').map(Number).includes(grade);
+
 const openAttempt = (userId, where, ...p) => get(`SELECT id FROM test_attempts WHERE user_id=? AND finished_at IS NULL AND deadline_at > ? AND ${where}`, userId, now() - GRACE_MS, ...p);
 
 function startTest(user, testId) {
   const test = get('SELECT * FROM tests WHERE id=?', testId);
   if (!test || test.status === 'draft') notFound('Test topilmadi');
   if (test.status !== 'active') bad('Bu test hozircha yopiq');
-  if (test.grade !== user.grade) forbidden('Bu test boshqa sinf uchun');
+  if (!openFor(test, user.grade)) forbidden('Bu test boshqa sinf uchun');
   const open = openAttempt(user.id, 'test_id=?', test.id);
   if (open) return open.id; // tugallanmagan urinish davom ettiriladi
   return create(user, { mode: 'test', testId: test.id, topicId: test.topic_id, title: test.title, rows: questionsForTest(test), timeLimitSec: test.time_limit_sec, shuffle: !!test.shuffle });
@@ -239,7 +243,7 @@ function history(userId, limit = 50) {
 
 // O'quvchi sinfidagi faol testlar va uning natijalari
 function testsFor(user) {
-  return all(`SELECT t.id, t.title, t.description, t.topic_id, tp.title topic_title, t.time_limit_sec, t.difficulty,
+  return all(`SELECT t.id, t.title, t.description, t.grade, t.topic_id, tp.title topic_title, t.time_limit_sec, t.difficulty,
       MIN(t.question_count, (SELECT COUNT(*) FROM test_questions tq JOIN questions q ON q.id=tq.question_id
         WHERE tq.test_id=t.id AND q.active=1)) n,
       (SELECT COUNT(*) FROM test_attempts a WHERE a.test_id=t.id AND a.user_id=? AND a.finished_at IS NOT NULL) attempts,
@@ -247,7 +251,7 @@ function testsFor(user) {
       (SELECT MAX(stars) FROM test_attempts a WHERE a.test_id=t.id AND a.user_id=? AND a.finished_at IS NOT NULL) best_stars,
       (SELECT a.id FROM test_attempts a WHERE a.test_id=t.id AND a.user_id=? AND a.finished_at IS NULL AND a.deadline_at > ?) open_id
     FROM tests t LEFT JOIN topics tp ON tp.id=t.topic_id
-    WHERE t.grade=? AND t.status='active' ORDER BY t.created_at DESC`, user.id, user.id, user.id, user.id, now(), user.grade)
+    WHERE ${OPEN_SQL} AND t.status='active' ORDER BY t.created_at DESC`, user.id, user.id, user.id, user.id, now(), user.grade)
     .filter((t) => t.n > 0); // tasdiqlangan savoli yo'q test o'quvchiga ko'rinmaydi
 }
 

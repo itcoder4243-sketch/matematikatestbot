@@ -31,7 +31,7 @@ export async function renderResult(id) {
       <div class="small">${a.description} · +${a.xp} XP</div></div></div>`)}
     <div class="res-grid">
       <div class="res-cell g"><b>${r.correct}</b><span>To'g'ri</span></div>
-      <div class="res-cell r"><b>${wrongN}</b><span>Noto'g'ri${r.skipped ? ` (${r.skipped} javobsiz)` : ''}</span></div>
+      <div class="res-cell r"><b>${wrongN}</b><span>O'rganamiz${r.skipped ? ` (${r.skipped} javobsiz)` : ''}</span></div>
       <div class="res-cell"><b>${r.percent}%</b><span>Foiz</span></div>
       <div class="res-cell"><b>${fmtDur(r.duration_sec)}</b><span>Sarflangan vaqt</span></div>
       <div class="res-cell"><b>${r.score}<small style="font-size:13px;color:var(--muted)">/${r.max_score}</small></b><span>Ball</span></div>

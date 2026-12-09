@@ -1,0 +1,58 @@
+// 3-sinf 1–3-testlarni platformaga yuklash (bir martalik buyruq, qayta ishga tushirish xavfsiz).
+//   node database/imports/yukla-3-sinf.js            — barcha sinflarga (1–4) ochadi
+//   node database/imports/yukla-3-sinf.js --grades 3 — faqat 3-sinfga
+// Savollar admin bergan materialdan (PDF testlar) olingan; tasdiqlovchi sifatida SUPERADMIN_TG_IDS dagi
+// birinchi admin yoziladi. Superadmin sozlanmagan bo'lsa, hech narsa qilinmaydi.
+'use strict';
+const config = require('../../server/config');
+const db = require('../../server/database/db');
+const { toXlsx } = require('../../server/utils/sheets');
+const { now } = require('../../server/utils/time');
+
+const argGrades = process.argv.includes('--grades') ? process.argv[process.argv.indexOf('--grades') + 1] : '1,2,3,4';
+const grades = [...new Set(String(argGrades).split(',').map(Number).filter((g) => g >= 1 && g <= 4).concat(3))].sort();
+const openGrades = grades.length > 1 ? grades.join(',') : null;
+
+const admin = config.superadmins[0];
+if (!admin) {
+  console.error('[yuklash] SUPERADMIN_TG_IDS sozlanmagan — savollarni tasdiqlaydigan admin yo\'q. Avval uni kiriting.');
+  process.exit(1);
+}
+
+db.open();
+const bank = require('../../server/services/questionbank');
+const audit = require('../../server/services/audit');
+const { TESTS, rows } = require('./3-sinf-01-03-testlar');
+const actor = { tg_id: admin };
+const testId = (title) => db.get('SELECT id FROM tests WHERE grade=3 AND lower(title)=lower(?)', title)?.id;
+const attachedCount = (id) => db.get('SELECT COUNT(*) n FROM test_questions WHERE test_id=?', id).n;
+
+// 1) testlar (yo'q bo'lsa yaratiladi)
+for (const title of Object.values(TESTS)) {
+  if (testId(title)) continue;
+  db.run(`INSERT INTO tests(title, description, grade, question_count, time_limit_sec, status, shuffle, open_grades, created_by, created_at, updated_at)
+    VALUES(?,?,3,25,2400,'draft',0,?,?,?,?)`, title, "Darslik bo'yicha qiziqarli topshiriqlar: o'ylang, hisoblang va javobni o'zingiz yozing!", openGrades, admin, now(), now());
+}
+
+// 2) savollar: faqat hali savoli yo'q testlar uchun import qilinadi (ikki marta yuklanmaydi)
+const data = rows();
+const need = Object.values(TESTS).filter((t) => attachedCount(testId(t)) === 0);
+let imported = [];
+if (need.length) {
+  const keep = [data[0], ...data.slice(1).filter((r) => need.includes(r[data[0].indexOf('test')]))];
+  const file = 'data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,' + toXlsx(keep).toString('base64');
+  const r = bank.importCommit(actor, { name: '3-sinf-01-03-testlar.xlsx', file });
+  imported = r.ids;
+  bank.setActive(actor, imported, true);
+}
+
+// 3) ochish: belgilangan sinflarga faol qilinadi
+for (const title of Object.values(TESTS)) db.run("UPDATE tests SET status='active', open_grades=?, updated_at=? WHERE id=?", openGrades, now(), testId(title));
+audit.log(actor, 'test.import_3sinf', null, { imported: imported.length, grades });
+
+for (const title of Object.values(TESTS)) {
+  const id = testId(title);
+  const n = db.get('SELECT COUNT(*) n FROM test_questions tq JOIN questions q ON q.id=tq.question_id WHERE tq.test_id=? AND q.active=1', id).n;
+  console.log(`[yuklash] #${id} ${title}: ${n} ta tasdiqlangan savol, ochiq: ${grades.join(', ')}-sinf`);
+}
+console.log(`[yuklash] yangi import qilingan savollar: ${imported.length}`);

@@ -22,18 +22,19 @@ export async function renderTests() {
       <button class="tile" id="mist" style="--tc:#ef4444"><span class="ti">${icon.repeat(26)}</span><b>Xatolar ustida</b>
         <small>${dash.mistakes ? `${dash.mistakes} ta savol` : "Xatolar yo'q 🎉"}</small></button>
     </div>
-    <div class="section-title">Ustoz testlari</div>
+    <div class="section-title">Ustoz tayyorlagan testlar 🧩</div>
     ${tests.length ? tests.map((t) => html`<div class="item">
       <span class="ic">📝</span>
       <span class="grow"><h3>${t.title}</h3>
         ${t.topic_title ? html`<div class="muted small">📚 ${t.topic_title}</div>` : ''}
+        ${ctx.me?.grade && t.grade !== ctx.me.grade ? html`<div style="margin-top:4px"><span class="chip iq">🧠 ${t.grade}-sinf jumboqlari — kuchingizni sinang!</span></div>` : ''}
         <span class="meta"><span class="chip">❓ ${t.n} savol</span><span class="chip purple">⏱ ${Math.round(t.time_limit_sec / 60)} daq</span>
         ${t.difficulty ? html`<span class="chip ${DIFF[t.difficulty][1]}">${DIFF[t.difficulty][0]}</span>` : ''}
         ${t.attempts ? html`<span class="chip green">Eng yaxshi: ${Math.round(t.best)}%</span>${stars(t.best_stars)}` : ''}</span>
         ${t.description ? html`<p class="muted small" style="margin:6px 0 0">${t.description}</p>` : ''}
         <div style="margin-top:10px"><button class="btn sm ${t.open_id ? 'yellow' : t.attempts ? 'ghost' : ''}" data-test="${t.id}" data-open="${t.open_id || ''}">
           ${t.open_id ? '▶ Davom ettirish' : t.attempts ? '🔁 Qayta ishlash' : '🚀 Boshlash'}</button></div></span></div>`)
-    : html`<div class="empty">${mascot(100, 'think')}<p>Hozircha sizning sinfingiz uchun test yo'q.<br>Ustozingiz tez orada qo'shadi!</p></div>`}
+    : html`<div class="empty">${mascot(100, 'think')}<p>Hozircha yangi test yo'q.<br>Ustozingiz tez orada qiziqarli jumboqlar qo'shadi! 🧩</p></div>`}
   </div>`);
   ctx.root.querySelector('#quick').onclick = () => start('/api/practice/quick');
   ctx.root.querySelector('#mist').onclick = () => (dash.mistakes ? start('/api/practice/mistakes') : toast("Sizda o'rganilmagan xatolar yo'q. Barakalla! 🎉", 'ok'));

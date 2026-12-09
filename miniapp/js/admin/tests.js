@@ -6,6 +6,32 @@ import { openEditor } from './questions.js';
 const f = { grade: '' };
 const STATUS = { draft: ['Qoralama', 'off'], active: ['Faol', 'on'], closed: ['Yopiq', ''] };
 const statusPill = (s) => html`<span class="pill ${STATUS[s][1]}">${STATUS[s][0]}</span>`;
+const GRADES = [1, 2, 3, 4];
+// «3-sinf» yoki boshqa sinflarga ham ochiq bo'lsa «3-sinf · ochiq: 1, 2, 3, 4-sinf»
+const gradesLabel = (t) => (t.grades?.length > 1 ? html`${gradeName(t.grade)}<br><span class="hint">ochiq: ${t.grades.join(', ')}-sinf</span>` : gradeName(t.grade));
+const gradeChecks = (t, home) => html`<div class="row" style="flex-wrap:wrap;gap:8px">${GRADES.map((g) => html`<label class="check" style="margin:0">
+  <input type="checkbox" class="og" value="${g}" ${g === home || t?.grades?.includes(g) ? 'checked' : ''} ${g === home ? 'disabled' : ''}> ${g}-sinf</label>`)}</div>`;
+const pickedGrades = (root) => [...root.querySelectorAll('.og:checked')].map((x) => Number(x.value));
+
+// «Faollashtirish» va «Sinflar» tugmasi: test qaysi sinf o'quvchilariga ochilishini tanlash
+async function openFor(t, onDone) {
+  const s = sheet(html`<h2 style="margin-bottom:6px">${t.status === 'active' ? '👥 Qaysi sinflarga ochiq' : '▶ Testni ochish'}</h2>
+    <p class="hint" style="margin-bottom:12px">«${t.title}» — savollari ${gradeName(t.grade)} uchun. Belgilangan sinflarning barcha o'quvchilari testni ko'radi va ishlay oladi.</p>
+    <div id="og-box">${gradeChecks(t, t.grade)}</div>
+    <div class="row" style="margin-top:10px"><button class="a-btn sm ghost" data-act="all">✅ Barcha sinflar</button><button class="a-btn sm ghost" data-act="own">Faqat ${gradeName(t.grade)}</button></div>
+    <div class="row" style="margin-top:14px"><button class="a-btn ghost grow" data-close style="justify-content:center">Bekor qilish</button>
+      <button class="a-btn green grow" data-act="go" style="justify-content:center">${t.status === 'active' ? '💾 Saqlash' : '▶ Ochish'}</button></div>`);
+  const set = (fn) => s.el.querySelectorAll('.og:not(:disabled)').forEach((x) => { x.checked = fn(Number(x.value)); });
+  actions(s.el, {
+    all: () => set(() => true),
+    own: () => set(() => false),
+    go: async () => {
+      const open_grades = pickedGrades(s.el);
+      await api('/api/admin/tests/' + t.id, { method: 'PATCH', body: { status: 'active', open_grades } });
+      toast(`Test ochildi: ${open_grades.sort().join(', ')}-sinf`, 'ok'); s.close(); onDone();
+    },
+  });
+}
 
 export async function renderTests(el) {
   const id = Number(location.hash.split('/')[2]);
@@ -26,7 +52,7 @@ async function load(el) {
   mount($('#t-list', el), html`<div class="tbl-wrap"><table class="tbl">
     <thead><tr><th>Test</th><th>Sinf</th><th>Savollar</th><th>Vaqt</th><th>Holat</th><th>Ishlangan</th><th>O'rtacha</th></tr></thead>
     <tbody>${rows.length ? rows.map((t) => html`<tr class="click" data-act="open" data-id="${t.id}">
-      <td><b>${t.title}</b>${t.topic_title ? html`<br><span class="hint">${t.topic_title}</span>` : ''}</td><td>${gradeName(t.grade)}</td>
+      <td><b>${t.title}</b>${t.topic_title ? html`<br><span class="hint">${t.topic_title}</span>` : ''}</td><td>${gradesLabel(t)}</td>
       <td>${t.attached_active}<span class="hint"> / ${t.attached} biriktirilgan · testda ${t.question_count}</span></td>
       <td>${fmtTime(t.time_limit_sec)}</td><td>${statusPill(t.status)}</td><td>${t.attempts}</td><td>${pct(t.avg)}</td></tr>`)
     : emptyRow(7, "Hali test yo'q. «Yangi test» tugmasini bosing.")}</tbody></table></div>`);
@@ -44,6 +70,8 @@ async function testForm(t, onSaved) {
         <label class="field"><span>Vaqt (daqiqa) *</span><input class="input" name="minutes" type="number" min="1" max="240" step="0.5" value="${t ? t.time_limit_sec / 60 : 20}"></label>
         <label class="field"><span>Murakkablik</span><select class="input" name="difficulty"><option value="">Aralash</option>
           ${[1, 2, 3].map((d) => html`<option value="${d}" ${t?.difficulty === d ? 'selected' : ''}>${DIFF[d]}</option>`)}</select></label></div>
+      <div class="field"><span>Qaysi sinflarga ochiq</span><div id="tf-og">${gradeChecks(t, grade)}</div>
+        <span class="hint">Savollar tanlangan sinf uchun; boshqa sinflarni belgilasangiz, ular ham bu testni ishlay oladi.</span></div>
       <label class="check"><input type="checkbox" name="shuffle" ${!t || t.shuffle ? 'checked' : ''}> Savollar va variantlar tartibini aralashtirish</label>
       <p class="hint">Agar testga «savollar soni»dan ko'proq savol biriktirilsa, har bir o'quvchiga ulardan tasodifiy tanlanadi.</p>
       <div class="row"><button class="a-btn ghost grow" data-close style="justify-content:center">Bekor qilish</button><button class="a-btn grow" data-act="save" style="justify-content:center">💾 Saqlash</button></div>
@@ -53,12 +81,17 @@ async function testForm(t, onSaved) {
     mount($('#tf-topic', s.el), html`<option value="">— umumiy —</option>${list.map((x) => html`<option value="${x.id}" ${t?.topic_id === x.id ? 'selected' : ''}>${x.icon} ${x.title}</option>`)}`);
   };
   await fillTopics(grade);
-  s.el.onchange = (e) => { if (e.target.name === 'grade') fillTopics(e.target.value); };
+  s.el.onchange = (e) => {
+    if (e.target.name !== 'grade') return;
+    fillTopics(e.target.value);
+    mount($('#tf-og', s.el), gradeChecks({ grades: pickedGrades(s.el) }, Number(e.target.value)));
+  };
   actions(s.el, {
     save: async () => {
       const v = formData($('#tf', s.el));
       const body = { title: v.title, description: v.description, grade: Number(v.grade || grade), topic_id: v.topic_id ? Number(v.topic_id) : null,
-        question_count: Number(v.question_count), time_limit_sec: Math.round(Number(v.minutes) * 60), difficulty: v.difficulty ? Number(v.difficulty) : null, shuffle: v.shuffle };
+        question_count: Number(v.question_count), time_limit_sec: Math.round(Number(v.minutes) * 60), difficulty: v.difficulty ? Number(v.difficulty) : null, shuffle: v.shuffle,
+        open_grades: pickedGrades(s.el) };
       const r = t ? await api('/api/admin/tests/' + t.id, { method: 'PATCH', body }) : await api('/api/admin/tests', { body });
       toast(t ? 'Saqlandi' : 'Test yaratildi. Endi unga savollar qo\'shing.', 'ok');
       s.close(); onSaved?.(r);
@@ -72,8 +105,8 @@ async function renderTest(el, id) {
   mount(el, html`<div class="toolbar"><button class="a-btn ghost" data-act="back">‹ Testlar</button><span class="grow"></span>
       <button class="a-btn ghost" data-act="edit">✏️ Tahrirlash</button><button class="a-btn red" data-act="del">🗑 O'chirish</button></div>
     <div class="panel" style="margin-top:0"><h3><span>${t.title} ${statusPill(t.status)}</span>
-      <span class="row">${['draft', 'active', 'closed'].filter((x) => x !== t.status).map((x) => html`<button class="a-btn sm ${x === 'active' ? 'green' : 'ghost'}" data-act="status" data-s="${x}">${x === 'active' ? '▶ Faollashtirish' : x === 'closed' ? '⏹ Yopish' : '↩ Qoralamaga'}</button>`)}</span></h3>
-      <div class="hint">${gradeName(t.grade)} · ${t.topic_title || 'umumiy'} · ${t.question_count} ta savol · ${fmtTime(t.time_limit_sec)} · ${t.attempts} marta ishlangan · o'rtacha ${pct(t.avg)}</div>
+      <span class="row">${t.status === 'active' ? html`<button class="a-btn sm ghost" data-act="grades">👥 Sinflar</button>` : ''}${['draft', 'active', 'closed'].filter((x) => x !== t.status).map((x) => html`<button class="a-btn sm ${x === 'active' ? 'green' : 'ghost'}" data-act="status" data-s="${x}">${x === 'active' ? '▶ Faollashtirish' : x === 'closed' ? '⏹ Yopish' : '↩ Qoralamaga'}</button>`)}</span></h3>
+      <div class="hint">${gradeName(t.grade)}${t.grades.length > 1 ? ` (ochiq: ${t.grades.join(', ')}-sinf)` : ''} · ${t.topic_title || 'umumiy'} · ${t.question_count} ta savol · ${fmtTime(t.time_limit_sec)} · ${t.attempts} marta ishlangan · o'rtacha ${pct(t.avg)}</div>
       ${t.description ? html`<p style="margin-top:8px">${t.description}</p>` : ''}</div>
     <div class="panel"><h3><span>Biriktirilgan savollar: ${t.attached_active} tasdiqlangan / ${t.attached} jami</span>
       <span class="row"><button class="a-btn sm ghost" data-act="attach">🔗 Bazadan biriktirish</button><button class="a-btn sm" data-act="newq">＋ Yangi savol</button></span></h3>
@@ -95,7 +128,11 @@ async function renderTest(el, id) {
       if (!await confirmBox({ title: "Test o'chirilsinmi?", text: "Natijalar tarixi saqlanadi. Faqat shu testga biriktirilgan savollar qoralamaga o'tadi.", danger: true, ok: "O'chirish", emoji: '🗑' })) return;
       await api('/api/admin/tests/' + id, { method: 'DELETE' }); toast("O'chirildi", 'ok'); location.hash = '#/tests';
     },
-    status: async (b) => { await api('/api/admin/tests/' + id, { method: 'PATCH', body: { status: b.dataset.s } }); toast('Holat yangilandi', 'ok'); reload(); },
+    grades: () => openFor(t, reload),
+    status: async (b) => {
+      if (b.dataset.s === 'active') return openFor(t, reload);
+      await api('/api/admin/tests/' + id, { method: 'PATCH', body: { status: b.dataset.s } }); toast('Holat yangilandi', 'ok'); reload();
+    },
     up: (b) => move(Number(b.dataset.i), -1),
     down: (b) => move(Number(b.dataset.i), 1),
     detach: async (b) => { await api(`/api/admin/tests/${id}/questions/${b.dataset.id}`, { method: 'DELETE' }); toast('Ajratildi', 'ok'); reload(); },
