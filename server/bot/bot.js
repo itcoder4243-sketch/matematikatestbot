@@ -1,0 +1,140 @@
+// Telegram bot — Mini App uchun kirish eshigi. Long polling (webhook o'chiriladi).
+// Bot faqat foydalanuvchining o'z /start yoki /admin buyrug'iga javob beradi; o'zicha hech kimga
+// xabar yubormaydi, guruhlarga hech narsa yozmaydi. Barcha bildirishnomalar Mini App ichida.
+'use strict';
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const config = require('../config');
+const { tg } = require('./telegram-api');
+const { run, get } = require('../database/db');
+
+const START_TEXT = `🧮 MATEMATIKA OLAMIGA XUSH KELIBSIZ!
+
+Bu yerda siz:
+⭐ Matematik bilimlaringizni sinaysiz.
+🏆 Reytingda yuqorilaysiz.
+🎯 Qiziqarli topshiriqlarni bajarasiz.
+🚀 Prezident maktabiga tayyorgarlik ko'rasiz.`;
+
+const state = { running: false, username: null, last_error: null, last_ok: null, polling: false, lock: null, stopped: false };
+const status = () => ({ username: state.username, running: state.running, polling: state.polling, last_error: state.last_error, last_ok: state.last_ok, configured: !!config.botToken, app_url: config.appUrl || null });
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const miniUrl = (p = '/') => config.appUrl + p;
+const httpsApp = () => /^https:\/\//.test(config.appUrl);
+
+// ---------------------------------------------------------------- bitta token — bitta polling jarayoni
+// Bir xil diskdagi ikkinchi jarayon (masalan, eski deploy hali o'chmagan) lock fayli tufayli polling qilmaydi.
+// Boshqa serverdagi jarayon bo'lsa, Telegram 409 Conflict qaytaradi — biz kutib turamiz.
+const LOCK = () => path.join(config.dataDir, 'bot.lock');
+const LOCK_STALE = 90e3;
+
+function acquireLock() {
+  try {
+    const cur = JSON.parse(fs.readFileSync(LOCK(), 'utf8'));
+    const alive = (() => { try { process.kill(cur.pid, 0); return true; } catch { return false; } })();
+    if (cur.pid !== process.pid && cur.host === os.hostname() && alive && Date.now() - cur.t < LOCK_STALE) return false;
+  } catch { /* lock yo'q yoki buzuq */ }
+  fs.writeFileSync(LOCK(), JSON.stringify({ pid: process.pid, host: os.hostname(), t: Date.now() }));
+  return true;
+}
+function heartbeat() { try { fs.writeFileSync(LOCK(), JSON.stringify({ pid: process.pid, host: os.hostname(), t: Date.now() })); } catch { /* disk */ } }
+function releaseLock() {
+  try { const cur = JSON.parse(fs.readFileSync(LOCK(), 'utf8')); if (cur.pid === process.pid) fs.unlinkSync(LOCK()); } catch { /* yo'q */ }
+}
+
+// ---------------------------------------------------------------- yangilanishlar
+function rememberChat(chat, botStatus) {
+  if (!chat || !['group', 'supergroup'].includes(chat.type)) return;
+  run(`INSERT INTO telegram_groups(chat_id, title, type, bot_status, updated_at) VALUES(?,?,?,?,?)
+    ON CONFLICT(chat_id) DO UPDATE SET title=excluded.title, type=excluded.type, bot_status=COALESCE(excluded.bot_status, bot_status), updated_at=excluded.updated_at`,
+  chat.id, String(chat.title || '').slice(0, 200), chat.type, botStatus || null, Date.now());
+}
+
+async function onUpdate(u) {
+  if (u.my_chat_member) rememberChat(u.my_chat_member.chat, u.my_chat_member.new_chat_member?.status);
+  const m = u.message;
+  if (!m) return;
+  if (m.migrate_to_chat_id) { // oddiy guruh supergroupga aylandi — ID o'zgaradi
+    const settings = require('../services/settings');
+    if (String(settings.get('group_id')) === String(m.chat.id)) settings.update({ group_id: m.migrate_to_chat_id });
+    return;
+  }
+  rememberChat(m.chat);
+  if (m.chat.type !== 'private' || !/^\/(start|admin)(@\w+)?(\s|$)/.test(m.text || '')) return;
+  const isAdmin = !!get('SELECT 1 FROM admins WHERE tg_id=?', m.from?.id);
+  const isAdminCmd = /^\/admin/.test(m.text);
+  if (!httpsApp()) {
+    await tg('sendMessage', { chat_id: m.chat.id, text: START_TEXT + '\n\n⚙️ Platforma hali sozlanmoqda. Tez orada ochiladi!' });
+    return;
+  }
+  const kb = [];
+  if (!isAdminCmd || !isAdmin) kb.push([{ text: '🚀 MATEMATIKANI BOSHLASH', web_app: { url: miniUrl('/') } }]);
+  if (isAdmin) kb.push([{ text: '⚙️ ADMIN PANEL', web_app: { url: miniUrl('/admin') } }]);
+  const text = isAdminCmd && !isAdmin ? START_TEXT + "\n\n🔒 Admin panel faqat adminlar uchun." : isAdminCmd ? '⚙️ Admin panelni ochish uchun tugmani bosing.' : START_TEXT;
+  await tg('sendMessage', { chat_id: m.chat.id, text, reply_markup: { inline_keyboard: kb } });
+}
+
+async function setup() {
+  const me = await tg('getMe');
+  state.username = me.username;
+  await tg('deleteWebhook', { drop_pending_updates: false });
+  if (httpsApp()) {
+    await tg('setChatMenuButton', { menu_button: { type: 'web_app', text: '🧮 Matematika', web_app: { url: miniUrl('/') } } });
+  } else {
+    console.warn('[bot] APP_URL https emas — menyu tugmasi o\'rnatilmadi. Mini App faqat HTTPS orqali ishlaydi.');
+  }
+  await tg('setMyCommands', { commands: [{ command: 'start', description: 'Matematikani boshlash' }] });
+  console.log(`[bot] @${state.username} tayyor`);
+}
+
+async function loop() {
+  let offset = 0, conflictLogged = false;
+  while (!state.stopped) {
+    if (!acquireLock()) {
+      state.polling = false;
+      if (!conflictLogged) { console.warn('[bot] boshqa jarayon allaqachon polling qilmoqda — kutyapman'); conflictLogged = true; }
+      await sleep(30e3);
+      continue;
+    }
+    try {
+      state.polling = true;
+      const ups = await tg('getUpdates', { offset, timeout: config.pollTimeoutSec, allowed_updates: ['message', 'my_chat_member'] }, (config.pollTimeoutSec + 15) * 1000);
+      heartbeat();
+      state.last_ok = Date.now(); conflictLogged = false;
+      for (const u of ups) {
+        offset = u.update_id + 1;
+        await onUpdate(u).catch((e) => console.error('[bot] update:', e.message));
+      }
+    } catch (e) {
+      state.last_error = { at: Date.now(), message: e.message };
+      if (e.code === 409) {
+        state.polling = false;
+        if (!conflictLogged) { console.warn('[bot] 409: shu token bilan boshqa joyda polling ishlayapti'); conflictLogged = true; }
+        await sleep(30e3);
+      } else {
+        console.error('[bot]', e.message);
+        await sleep(5000); // xatolikda 5 soniya kutib qayta urinadi
+      }
+    }
+  }
+}
+
+async function start() {
+  if (!config.botToken) { console.log('[bot] BOT_TOKEN berilmagan — bot ishga tushmadi'); return; }
+  state.running = true;
+  for (;;) { // getMe/sozlash muvaffaqiyatsiz bo'lsa — 5 soniyadan so'ng qayta
+    if (state.stopped) return;
+    try { await setup(); break; } catch (e) {
+      state.last_error = { at: Date.now(), message: e.message };
+      console.error('[bot] sozlash:', e.message);
+      await sleep(5000);
+    }
+  }
+  loop();
+}
+
+function stop() { state.stopped = true; releaseLock(); }
+
+module.exports = { start, stop, status, onUpdate, START_TEXT };

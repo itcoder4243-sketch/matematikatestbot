@@ -1,0 +1,16 @@
+{
+  "name": "president-school-mathematics",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PRESIDENT SCHOOL MATHEMATICS — 1–4-sinflar uchun Telegram bot + Mini App matematika platformasi",
+  "main": "start.js",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning start.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch start.js",
+    "seed": "node --disable-warning=ExperimentalWarning database/seeds/run.js",
+    "test": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 \"tests/*.test.js\""
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

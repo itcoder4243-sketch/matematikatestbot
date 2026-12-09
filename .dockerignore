@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+data/
+data-dev/
+node_modules/
+tests/
+.claude/
+.git/
+*.db
+*.db-wal
+*.db-shm
+database/backups/*

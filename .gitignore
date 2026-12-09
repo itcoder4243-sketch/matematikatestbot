@@ -1,0 +1,29 @@
+# bog'liqliklar
+node_modules/
+# ma'lumotlar bazasi va zaxiralar (hech qachon GitHub'ga yuborilmaydi)
+data/
+data-dev/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+database/backups/*
+!database/backups/.gitkeep
+*.bak
+*.backup
+# maxfiy sozlamalar
+.env
+.env.*
+!.env.example
+# loglar va vaqtinchalik fayllar
+*.log
+logs/
+tmp/
+temp/
+.DS_Store
+Thumbs.db
+# lokal asboblar
+.claude/
+.vscode/
+.idea/
