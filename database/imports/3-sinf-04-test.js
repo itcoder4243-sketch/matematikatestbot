@@ -11,9 +11,7 @@ const T = {
   amal: "Ko'paytirish va bo'lish", kasr: 'Kasr tushunchasi', tenglama: 'Tenglamalar',
   olchov: "O'lchov birliklari", masala: 'Murakkab matnli masalalar', mantiq: 'Mantiqiy fikrlash',
 };
-const svg = (w, h, body) => 'data:image/svg+xml;base64,' + Buffer.from(
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="Arial, sans-serif">`
-  + `<rect width="${w}" height="${h}" fill="#fff"/>${body}</svg>`).toString('base64');
+const { svg, pic } = require('./pic');
 
 // Rasmlar (SVG — kichik va tiniq)
 const LOG = svg(420, 110, '<rect x="20" y="25" width="380" height="50" rx="25" fill="#d9a066" stroke="#8a5a2b" stroke-width="3"/>'
@@ -73,9 +71,9 @@ const Q = {
       ['Chetlardan juftlab qo\'shamiz: 1 + 19 = 20, 3 + 17 = 20, …', '10 ta son — 5 ta juftlik', '5 · 20 = 100'], { izoh: 'Birinchi va oxirgi sonni juftlab qo\'shib ko\'r!' }),
     n(T.mantiq, 3, "🪵 Yog'och g'o'lani 4 bo'lakka arralash uchun 6 minut ketdi. Shu tezlikda xuddi shunday g'o'lani 10 bo'lakka arralash uchun necha minut ketadi?", '18', 'minut',
       ['4 bo\'lak uchun 3 marta arralanadi: bir marta 6 : 3 = 2 minut', '10 bo\'lak uchun 9 marta arralanadi: 9 · 2 = 18 minut'],
-      { rasm: LOG, izoh: "Rasm chiz: bo'laklar va kesishlar soni farq qiladi!" }),
+      { rasm: pic('t4-q8', LOG), izoh: "Rasm chiz: bo'laklar va kesishlar soni farq qiladi!" }),
     n(T.mantiq, 3, "🧍 Jasur navbatda oldindan sanaganda 7-o'rinda, orqadan sanaganda 11-o'rinda turibdi. Navbatda nechta kishi bor?", '17', 'ta',
-      ['Oldida 6 kishi, orqasida 10 kishi', '6 + 10 + 1 (Jasurning o\'zi) = 17'], { rasm: QUEUE, izoh: "Jasurni ikki marta sanab qo'yma!" }),
+      ['Oldida 6 kishi, orqasida 10 kishi', '6 + 10 + 1 (Jasurning o\'zi) = 17'], { rasm: pic('t4-q9', QUEUE), izoh: "Jasurni ikki marta sanab qo'yma!" }),
     n(T.mantiq, 3, '📅 Hafta kunlari raqamlangan: Dushanba — 1, Seshanba — 2, Chorshanba — 3, Payshanba — 4, Juma — 5, Shanba — 6, Yakshanba — 7. Bugun seshanba. 38 kundan keyin haftaning qaysi kuni bo\'ladi? Kunning raqamini yozing.', '5', '',
       ['Har 7 kunda hafta kuni takrorlanadi: 38 = 5 · 7 + 3', 'Seshanbadan 3 kun keyin: chorshanba, payshanba, juma', 'Juma — 5'], { izoh: '7 kunlik to\'liq haftalarni tashlab yubor!' }),
     s(T.tenglama, 2, 'Tenglamani yeching: 8 soat 15 min − y = 3 soat 48 min + 2 soat 39 min. Kataklarga y ni yozing.', '?; soat; ?; min', '1; 48',
@@ -98,16 +96,16 @@ const Q = {
       ['Eni: 60 : 3 = 20 m', 'S = 60 · 20 = 1 200 m²']),
     e(T.olchov, 1, '📐 Kattaliklar bilan amallarni bajaring (javob m² da)', '615 m² − 287 m² + 154 m²', '482', ['615 − 287 = 328', '328 + 154 = 482 m²'], { izoh: 'Qavs bo\'lmasa — chapdan o\'ngga tartib bilan!' }),
     n(T.mantiq, 3, '🎡 Doiradagi ? belgisi o\'rniga qaysi son yetishmayapti? Qonuniyatni toping!', '14', '',
-      ['Qarama-qarshi turgan sonlar juftini qo\'shamiz: 13 + 7 = 20, 4 + 16 = 20, 11 + 9 = 20', '«?» ning qarshisida 6 turibdi: 20 − 6 = 14'], { rasm: WHEEL }),
+      ['Qarama-qarshi turgan sonlar juftini qo\'shamiz: 13 + 7 = 20, 4 + 16 = 20, 11 + 9 = 20', '«?» ning qarshisida 6 turibdi: 20 − 6 = 14'], { rasm: pic('t4-q21', WHEEL) }),
     s(T.mantiq, 2, '🔢 Qonuniyatni toping va oxirgi katakchani to\'ldiring', '3; 6; 12; 24; 48; ?', '96', ['Har bir son oldingisidan 2 marta katta', '48 · 2 = 96']),
     n(T.mantiq, 3, "▭ Rasmda nechta to'rtburchak bor? (Kvadratlar ham to'rtburchak hisoblanadi.)", '28', 'ta',
       ['1 katakli: 7 ta, 2 katakli: 6 ta, 3 katakli: 5 ta, 4 katakli: 4 ta', '5 katakli: 3 ta, 6 katakli: 2 ta, 7 katakli: 1 ta', '7 + 6 + 5 + 4 + 3 + 2 + 1 = 28'],
-      { rasm: STRIP, izoh: 'Kichik shakllardan boshla, keyin kattalarini tartib bilan sana!' }),
+      { rasm: pic('t4-q23', STRIP), izoh: 'Kichik shakllardan boshla, keyin kattalarini tartib bilan sana!' }),
     n(T.mantiq, 3, '🎲 Rasmdagi yoyilmadan kub yasaldi. 2 raqamli yoq qarshisida qaysi raqam bo\'ladi?', '6', '',
-      ['Pastki qatordagi 4 ta yoq (2, 4, 6, 1) kubni aylanib o\'raydi', 'Bu qatorda bittadan keyingi yoqlar qarama-qarshi: 2 va 6, 4 va 1', '3 va 5 — tepa va past'], { rasm: NET }),
+      ['Pastki qatordagi 4 ta yoq (2, 4, 6, 1) kubni aylanib o\'raydi', 'Bu qatorda bittadan keyingi yoqlar qarama-qarshi: 2 va 6, 4 va 1', '3 va 5 — tepa va past'], { rasm: pic('t4-q24', NET) }),
     n(T.mantiq, 3, "🏺 Uch qiz o'ynayotganda guldon sindi. Qizlarning gaplari rasmda berilgan. Ulardan faqat bittasi yolg'on gapirdi. Guldonni kim sindirgan? Uning raqamini yozing: Kamola — 1, Nilufar — 2, Ozoda — 3.", '2', '',
       ['Kamola sindirgan bo\'lsa: Kamola ham, Nilufar ham yolg\'on — ikki yolg\'on, mos emas', 'Ozoda sindirgan bo\'lsa: Kamola va Ozoda yolg\'on — ikki yolg\'on, mos emas', 'Nilufar sindirgan bo\'lsa: faqat Nilufar yolg\'on gapirgan ✔'],
-      { rasm: KIDS, izoh: "Har birini navbat bilan «sindirgan» deb faraz qil va tekshir!" }),
+      { rasm: pic('t4-q25', KIDS), izoh: "Har birini navbat bilan «sindirgan» deb faraz qil va tekshir!" }),
   ],
 };
 

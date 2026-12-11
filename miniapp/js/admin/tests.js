@@ -1,6 +1,6 @@
 // Testlar: yaratish, tahrirlash, holat (qoralama / faol / yopiq), savollarni biriktirish va tartiblash
 import { html, mount, api, sheet, toast, confirmBox, fmtTime, $ } from '../components/core.js';
-import { actions, gradeOptions, gradeName, topicsFor, formData, pct, emptyRow, kindName, DIFF, qs } from './common.js';
+import { actions, gradeOptions, gradeName, topicsFor, formData, pct, emptyRow, kindName, DIFF, qs, pickFile, readFile, downloadVia } from './common.js';
 import { openEditor } from './questions.js';
 
 const f = { grade: '' };
@@ -37,11 +37,14 @@ export async function renderTests(el) {
   const id = Number(location.hash.split('/')[2]);
   if (id) return renderTest(el, id);
   mount(el, html`<div class="toolbar"><select class="input" id="t-grade">${gradeOptions(f.grade)}</select>
-    <span class="grow"></span><button class="a-btn" data-act="new">＋ Yangi test</button></div><div id="t-list"></div>
+    <span class="grow"></span><button class="a-btn ghost" data-act="tpl">📄 Shablon</button><button class="a-btn ghost" data-act="file">📥 Fayldan test yuklash</button>
+    <button class="a-btn" data-act="new">＋ Yangi test</button></div><div id="t-list"></div>
     <p class="hint" style="margin-top:10px">Test o'quvchilarga faqat «Faol» holatda va unga kamida bitta tasdiqlangan savol biriktirilganda ko'rinadi.</p>`);
   el.onchange = (e) => { if (e.target.id === 't-grade') { f.grade = e.target.value; load(el); } };
   actions(el, {
     new: () => testForm(null, () => load(el)),
+    file: () => importTestFile(() => load(el)),
+    tpl: () => testTemplate(),
     open: (b) => { location.hash = '#/tests/' + b.dataset.id; },
   });
   await load(el);
@@ -103,7 +106,7 @@ async function renderTest(el, id) {
   const t = await api('/api/admin/tests/' + id);
   const reload = () => renderTest(el, id);
   mount(el, html`<div class="toolbar"><button class="a-btn ghost" data-act="back">‹ Testlar</button><span class="grow"></span>
-      <button class="a-btn ghost" data-act="edit">✏️ Tahrirlash</button><button class="a-btn red" data-act="del">🗑 O'chirish</button></div>
+      <button class="a-btn ghost" data-act="xlsx">⬇ Excel</button><button class="a-btn ghost" data-act="edit">✏️ Tahrirlash</button><button class="a-btn red" data-act="del">🗑 O'chirish</button></div>
     <div class="panel" style="margin-top:0"><h3><span>${t.title} ${statusPill(t.status)}</span>
       <span class="row">${t.status === 'active' ? html`<button class="a-btn sm ghost" data-act="grades">👥 Sinflar</button>` : ''}${['draft', 'active', 'closed'].filter((x) => x !== t.status).map((x) => html`<button class="a-btn sm ${x === 'active' ? 'green' : 'ghost'}" data-act="status" data-s="${x}">${x === 'active' ? '▶ Faollashtirish' : x === 'closed' ? '⏹ Yopish' : '↩ Qoralamaga'}</button>`)}</span></h3>
       <div class="hint">${gradeName(t.grade)}${t.grades.length > 1 ? ` (ochiq: ${t.grades.join(', ')}-sinf)` : ''} · ${t.topic_title || 'umumiy'} · ${t.question_count} ta savol · ${fmtTime(t.time_limit_sec)} · ${t.attempts} marta ishlangan · o'rtacha ${pct(t.avg)}</div>
@@ -124,6 +127,7 @@ async function renderTest(el, id) {
   actions(el, {
     back: () => { location.hash = '#/tests'; },
     edit: () => testForm(t, reload),
+    xlsx: () => downloadVia(`/api/admin/tests/${t.id}/export`, { format: 'xlsx' }, 'test'),
     del: async () => {
       if (!await confirmBox({ title: "Test o'chirilsinmi?", text: "Natijalar tarixi saqlanadi. Faqat shu testga biriktirilgan savollar qoralamaga o'tadi.", danger: true, ok: "O'chirish", emoji: '🗑' })) return;
       await api('/api/admin/tests/' + id, { method: 'DELETE' }); toast("O'chirildi", 'ok'); location.hash = '#/tests';
@@ -161,4 +165,65 @@ async function attachPicker(t, onDone) {
       toast(`${r.added} ta savol biriktirildi`, 'ok'); s.close(); onDone();
     },
   });
+}
+
+// ---------------------------------------------------------------- bitta fayl = bitta test
+// Fayl tekshiriladi (qaysi qatorda nima xato), keyin bir bosishda test va savollar platformaga chiqadi.
+function importTestFile(onDone) {
+  let file = null;
+  const s = sheet(html`<h2 style="margin-bottom:8px">📥 Fayldan test yuklash</h2>
+    <p class="hint" style="margin-bottom:12px">Excel (.xlsx) yoki CSV: tepada test sozlamalari, pastda savollar jadvali. Qanday yozilishini <b>«📄 Shablon»</b>dan yuklab oling.
+      Yuklashdan oldin har bir qator tekshiriladi.</p>
+    <div class="drop" data-act="pick">📂 Test faylini tanlang (.xlsx, .csv)</div><div id="tf-res" style="margin-top:12px"></div>`, { cls: 'wide' });
+  const res = $('#tf-res', s.el);
+  const result = (p) => {
+    const st = p.settings;
+    const row = (r) => html`<tr class="${r.ok ? '' : 'err-row'}"><td>${r.line}</td><td class="qtext">${r.text || '—'}</td>
+      <td>${r.ok ? html`<span class="pill on">✓ ${kindName(r.kind)}</span>` : html`<span style="color:#b91c1c;font-weight:700">${r.error}</span>`}</td></tr>`;
+    const commitBox = html`<div class="stack" style="margin-top:12px;gap:6px">
+      ${p.existing ? html`<label class="check"><input type="checkbox" id="tf-replace"> Mavjud testni shu fayl bilan almashtirish (eski savollari testdan ajratiladi)</label>` : ''}
+      <label class="check"><input type="checkbox" id="tf-approve" checked> Savollarni darhol tasdiqlash (o'quvchilarga ko'rinadi)</label>
+      <div class="row"><span class="grow"></span><button class="a-btn green" data-act="commit">✓ Testni yuklash (${p.valid} savol)</button></div></div>`;
+    return html`<div class="panel" style="margin:0 0 10px"><b>${st.title}</b>
+        <div class="hint">${gradeName(st.grade)}${st.open_grades ? ` · ochiq: ${st.open_grades}-sinf` : ''} · ${st.minutes} daqiqa · ${st.status === 'active' ? "faol (o'quvchilar ko'radi)" : 'qoralama'}</div>
+        ${p.existing ? html`<p class="pill red" style="margin-top:8px">Bunday nomli test bor (#${p.existing.id}).</p>` : ''}
+        ${p.new_topics.length ? html`<p class="hint" style="margin-top:6px">Yangi mavzu yaratiladi: ${p.new_topics.join(', ')}</p>` : ''}</div>
+      <div class="row" style="margin-bottom:10px;flex-wrap:wrap"><span class="pill blue">Savollar: ${p.total}</span><span class="pill on">To'g'ri: ${p.valid}</span>
+        ${p.invalid ? html`<span class="pill red">Xato: ${p.invalid}</span>` : ''}</div>
+      <div class="tbl-wrap" style="max-height:40vh"><table class="tbl"><thead><tr><th>Qator</th><th>Savol</th><th>Natija</th></tr></thead>
+        <tbody>${p.rows.map(row)}</tbody></table></div>
+      ${p.invalid ? html`<p class="hint" style="margin-top:10px">Qizil qatorlarni faylda tuzatib, qayta tanlang.</p>` : commitBox}`;
+  };
+  actions(s.el, {
+    pick: async () => {
+      const fl = await pickFile('.xlsx,.csv,text/csv');
+      if (!fl) return;
+      if (fl.size > 8e6) return toast('Fayl juda katta (8 MB gacha)', 'err');
+      file = { name: fl.name, file: await readFile(fl) };
+      $('.drop', s.el).textContent = '📄 ' + fl.name;
+      mount(res, html`<div class="spinner"></div>`);
+      const p = await api('/api/admin/tests/import/preview', { body: file }).catch((e) => { mount(res, html`<p class="pill red">${e.message}</p>`); throw e; });
+      mount(res, result(p));
+    },
+    commit: async () => {
+      const r = await api('/api/admin/tests/import/commit', { body: { ...file, replace: !!$('#tf-replace', s.el)?.checked, approve: $('#tf-approve', s.el).checked } });
+      toast(`«${r.title}»: ${r.imported} ta savol yuklandi${r.status === 'active' ? " — o'quvchilarga ochiq" : ' (qoralama)'}`, 'ok', 5000);
+      s.close(); onDone();
+    },
+  });
+}
+
+function testTemplate() {
+  const s = sheet(html`<h2 style="margin-bottom:8px">📄 Test fayli shabloni</h2>
+    <p class="hint" style="margin-bottom:10px">Bitta fayl — bitta test. Shablonda namuna savollar bor: ularni o'chirib, o'z savollaringizni yozing. Excel faylidagi «Qo'llanma» varag'ida har bir ustun tushuntirilgan.</p>
+    <div class="tbl-wrap"><table class="tbl"><tbody>
+      <tr><td><b>1. Sozlamalar</b><br><span class="hint">har qatorda: kalit | qiymat</span></td><td><code class="k">test_nomi</code> <code class="k">sinf</code> <code class="k">vaqt_daqiqa</code> <code class="k">ochiq_sinflar</code> <code class="k">holat</code> <code class="k">aralashtirish</code> <code class="k">mavzu</code> <code class="k">tavsif</code></td></tr>
+      <tr><td><b>2. Savollar jadvali</b><br><span class="hint">sarlavha + har qatorda bitta savol</span></td><td><code class="k">mavzu</code> <code class="k">tur</code> <code class="k">savol</code> <code class="k">A–F</code> <code class="k">javob</code> <code class="k">qoshimcha</code> <code class="k">murakkablik</code> <code class="k">izoh</code> <code class="k">yechim</code> <code class="k">rasm</code></td></tr>
+      <tr><td><b>Turlar</b></td><td>mcq — variantli (quiz uchun qulay) · number — sonli javob · expression — ifoda · sequence — kataklar · compare — taqqoslash · match — moslashtirish</td></tr>
+      <tr><td><b>holat</b></td><td>faol — o'quvchilar platformada ko'radi · qoralama — yashirin (masalan, faqat Telegram guruh quizi uchun)</td></tr>
+    </tbody></table></div>
+    <p class="hint" style="margin-top:10px">Mavjud testni ham shu ko'rinishda yuklab olish mumkin (test ichida «⬇ Excel») — tahrirlab qayta yuklasangiz, test yangilanadi.</p>
+    <div class="row" style="margin-top:12px"><button class="a-btn grow" data-act="dl" data-fmt="xlsx" style="justify-content:center">⬇ Excel shablon</button>
+      <button class="a-btn ghost grow" data-act="dl" data-fmt="csv" style="justify-content:center">⬇ CSV shablon</button></div>`, { cls: 'wide' });
+  actions(s.el, { dl: (b) => downloadVia('/api/admin/tests/template', { format: b.dataset.fmt }, 'test-shablon') });
 }

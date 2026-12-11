@@ -1,4 +1,4 @@
-// 3-sinf 1–4-testlarni platformaga yuklash (bir martalik buyruq, qayta ishga tushirish xavfsiz).
+// 3-sinf 1–6-testlarni platformaga yuklash (bir martalik buyruq, qayta ishga tushirish xavfsiz).
 //   node database/imports/yukla-3-sinf.js            — barcha sinflarga (1–4) ochadi
 //   node database/imports/yukla-3-sinf.js --grades 3 — faqat 3-sinfga
 // Savollar admin bergan materialdan (PDF testlar) olingan; tasdiqlovchi sifatida SUPERADMIN_TG_IDS dagi
@@ -22,8 +22,9 @@ if (!admin) {
 db.open();
 const bank = require('../../server/services/questionbank');
 const audit = require('../../server/services/audit');
-// Har bir manba: 1–3-testlar va 4-test (8–9-darslar takrorlash). Yangi test qo'shilsa — shu ro'yxatga.
-const SOURCES = [require('./3-sinf-01-03-testlar'), require('./3-sinf-04-test')];
+// Har bir manba: 1–3-testlar, 4-test va 5–6-testlar (takrorlash). Yangi test qo'shilsa — shu ro'yxatga.
+const SOURCES = [require('./3-sinf-01-03-testlar'), require('./3-sinf-04-test'), require('./3-sinf-05-06-testlar')];
+const media = require('../../server/services/media');
 const TESTS = Object.assign({}, ...SOURCES.map((x) => x.TESTS));
 const rows = () => [SOURCES[0].rows()[0], ...SOURCES.flatMap((x) => x.rows().slice(1))];
 const actor = { tg_id: admin };
@@ -51,11 +52,19 @@ if (need.length) {
 
 // 3) ochish: yangi yuklangan testlar belgilangan sinflarga faol qilinadi (avvalgilarining sozlamasiga tegilmaydi)
 for (const title of need) db.run("UPDATE tests SET status='active', open_grades=?, updated_at=? WHERE id=?", openGrades, now(), testId(title));
-audit.log(actor, 'test.import_3sinf', null, { imported: imported.length, grades });
+// 4) avval SVG bilan yuklangan rasmlar PNG ga almashtiriladi (Telegram quizi SVG ni ko'rsatmaydi)
+const col = (h) => data[0].indexOf(h);
+let pics = 0;
+for (const r of data.slice(1)) {
+  if (!String(r[col('rasm')]).startsWith('data:image/png')) continue;
+  const q = db.get(`SELECT q.id FROM questions q JOIN test_questions tq ON tq.question_id=q.id WHERE tq.test_id=? AND q.text=? AND q.image LIKE '%.svg'`, testId(r[col('test')]), r[col('savol')]);
+  if (q) { db.run('UPDATE questions SET image=?, updated_at=? WHERE id=?', media.store(r[col('rasm')]), now(), q.id); pics++; }
+}
+audit.log(actor, 'test.import_3sinf', null, { imported: imported.length, grades, png: pics });
 
 for (const title of Object.values(TESTS)) {
   const id = testId(title);
   const n = db.get('SELECT COUNT(*) n FROM test_questions tq JOIN questions q ON q.id=tq.question_id WHERE tq.test_id=? AND q.active=1', id).n;
   console.log(`[yuklash] #${id} ${title}: ${n} ta tasdiqlangan savol, ochiq: ${grades.join(', ')}-sinf`);
 }
-console.log(`[yuklash] yangi import qilingan savollar: ${imported.length}`);
+console.log(`[yuklash] yangi import qilingan savollar: ${imported.length}; PNG ga almashtirilgan rasmlar: ${pics}`);

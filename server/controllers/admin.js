@@ -16,12 +16,15 @@ const A = require('../services/attempts');
 const bank = require('../services/questionbank');
 const Q = require('../services/questions');
 const daily = require('../services/daily');
+const testfile = require('../services/testfile');
 const stats = require('../services/stats');
 const leaderboard = require('../services/leaderboard');
 const notifications = require('../services/notifications');
 const backup = require('../services/backup');
 const files = require('../services/files');
 const bot = require('../bot/bot');
+const quiz = require('../bot/quiz');
+const { tg } = require('../bot/telegram-api');
 
 const ADMIN = { auth: 'admin' }, SUPER = { auth: 'super' };
 const L = (ctx, action, target, details) => audit.log(ctx.admin, action, target, details, ctx.ip);
@@ -322,6 +325,27 @@ route('POST', '/api/admin/questions/export', (ctx) => {
 }, ADMIN);
 route('POST', '/api/admin/questions/template', ({ body }) => sheetFile(bank.templateRows(), body.format, 'savollar-shablon'), ADMIN);
 
+// ---------------------------------------------------------------- bitta test = bitta fayl (import, eksport, shablon)
+route('POST', '/api/admin/tests/import/preview', ({ body }) => testfile.preview(body), { auth: 'admin', body: 12e6 });
+route('POST', '/api/admin/tests/import/commit', (ctx) => {
+  const r = testfile.commit(ctx.admin, ctx.body);
+  L(ctx, 'test.import_file', r.test_id, { ...r, file: String(ctx.body.name || '').slice(0, 100) });
+  return r;
+}, { auth: 'admin', body: 12e6 });
+const fileBase = (s) => String(s).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'test';
+route('POST', '/api/admin/tests/:id/export', (ctx) => {
+  const r = testfile.exportRows(V.id(ctx.params.id));
+  if (!r) notFound('Test topilmadi');
+  L(ctx, 'test.export', r.test.id, { format: ctx.body.format });
+  if (ctx.body.format === 'xlsx') return { url: files.put(sheets.toXlsx(r.rows, 'Test'), `${fileBase(r.test.title)}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') };
+  return sheetFile(r.rows, 'csv', fileBase(r.test.title));
+}, ADMIN);
+route('POST', '/api/admin/tests/template', ({ body }) => {
+  const t = testfile.templateRows();
+  if (body.format === 'xlsx') return { url: files.put(sheets.toXlsx(t.rows, 'Test', [{ name: "Qo'llanma", rows: t.guide }]), 'test-shablon.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') };
+  return sheetFile(t.rows, 'csv', 'test-shablon');
+}, ADMIN);
+
 // ---------------------------------------------------------------- natijalar
 route('GET', '/api/admin/attempts', ({ query }) => {
   const g = V.grade(query.get('grade'), true);
@@ -364,9 +388,63 @@ route('POST', '/api/admin/files/png', ({ body }) => {
 // ---------------------------------------------------------------- kun savoli
 route('GET', '/api/admin/daily', () => daily.plan(7), ADMIN);
 route('PUT', '/api/admin/daily', (ctx) => {
-  daily.setFor(ctx.admin, ctx.body);
-  L(ctx, 'daily.set', `${ctx.body.day}/${ctx.body.grade}`, { question_id: ctx.body.question_id });
+  const r = daily.setFor(ctx.admin, ctx.body);
+  L(ctx, 'daily.set', `${ctx.body.day}/${ctx.body.grade}`, { question_id: ctx.body.question_id, skipped: r.skipped });
+  return { ok: true, ...r };
+}, ADMIN);
+
+// ---------------------------------------------------------------- Telegram guruh/kanal quizi
+route('GET', '/api/admin/quiz', () => ({
+  bot: bot.status().username,
+  chats: all("SELECT * FROM telegram_groups WHERE COALESCE(bot_status,'') NOT IN ('left','kicked') ORDER BY updated_at DESC"),
+  tests: quiz.quizTests(),
+  running: quiz.running(),
+  history: all(`SELECT id, chat_id, chat_title, channel, title, total, idx, sec, status, participants, started_at, finished_at, result_text
+    FROM quiz_runs ORDER BY started_at DESC LIMIT 30`),
+}), ADMIN);
+
+// Botni qo'shgandan keyin chat ro'yxatda ko'rinmasa: @username yoki ID orqali qo'shish (bot u yerda admin bo'lishi kerak)
+route('POST', '/api/admin/quiz/chats', async (ctx) => {
+  const key = String(ctx.body.chat || '').trim();
+  if (!/^(@[A-Za-z0-9_]{4,64}|-?\d{5,20})$/.test(key)) bad('Chat @username yoki ID (masalan, -1001234567890) ko\'rinishida bo\'lsin');
+  let chat, me;
+  try {
+    chat = await tg('getChat', { chat_id: key });
+    me = await tg('getChatMember', { chat_id: chat.id, user_id: bot.botId() });
+  } catch (e) { bad(`Chat topilmadi yoki bot u yerda yo'q: ${e.description || e.message}`); }
+  if (!['group', 'supergroup', 'channel'].includes(chat.type)) bad('Bu guruh yoki kanal emas');
+  if (me.status !== 'administrator') bad('Bot bu chatda admin emas. Uni admin qiling (xabar yuborish huquqi bilan).');
+  run(`INSERT INTO telegram_groups(chat_id, title, type, bot_status, updated_at) VALUES(?,?,?,?,?)
+    ON CONFLICT(chat_id) DO UPDATE SET title=excluded.title, type=excluded.type, bot_status=excluded.bot_status, updated_at=excluded.updated_at`,
+  chat.id, String(chat.title || '').slice(0, 200), chat.type, me.status, Date.now());
+  L(ctx, 'quiz.chat_add', chat.id, { title: chat.title });
+  return get('SELECT * FROM telegram_groups WHERE chat_id=?', chat.id);
+}, ADMIN);
+route('DELETE', '/api/admin/quiz/chats/:chat', (ctx) => {
+  run('DELETE FROM telegram_groups WHERE chat_id=?', Number(ctx.params.chat));
+  L(ctx, 'quiz.chat_remove', ctx.params.chat);
   return { ok: true };
+}, ADMIN);
+route('POST', '/api/admin/quiz/start', async (ctx) => {
+  const r = await quiz.startFromAdmin({ chatId: Number(ctx.body.chat_id), testId: V.id(ctx.body.test_id, 'Test'),
+    sec: V.int(ctx.body.sec, { min: 10, max: 600, name: 'Vaqt' }), count: ctx.body.count ? V.int(ctx.body.count, { min: 1, max: 100, name: 'Savollar soni' }) : null, by: ctx.admin.tg_id });
+  L(ctx, 'quiz.start', r.chat, { test_id: r.testId, total: r.total, sec: r.sec });
+  return { ok: true, id: r.id, total: r.total };
+}, ADMIN);
+route('POST', '/api/admin/quiz/:chat/stop', async (ctx) => {
+  await quiz.stop(Number(ctx.params.chat));
+  L(ctx, 'quiz.stop', ctx.params.chat);
+  return { ok: true };
+}, ADMIN);
+// Natijalarni yuklab olish (Excel): har bir quiz — qatnashchilar, to'g'ri javoblar, vaqt
+route('POST', '/api/admin/quiz/runs/:id/export', (ctx) => {
+  const r = get('SELECT * FROM quiz_runs WHERE id=?', V.id(ctx.params.id));
+  if (!r) notFound('Quiz topilmadi');
+  const st = JSON.parse(r.state);
+  const rows = [['#', 'Ism', 'Username', "To'g'ri", 'Savollar', 'Foiz', 'Vaqt (s)'],
+    ...Object.values(st.scores || {}).sort((a, b) => b.ok - a.ok || a.ms - b.ms)
+      .map((s, i) => [i + 1, s.name, s.username ? '@' + s.username : '', s.ok, r.idx, Math.round((100 * s.ok) / Math.max(1, r.idx)), Math.round(s.ms / 100) / 10])];
+  return { url: files.put(sheets.toXlsx(rows, 'Natija'), `quiz-${r.id}-${fileBase(r.title)}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') };
 }, ADMIN);
 
 // ---------------------------------------------------------------- e'lonlar (faqat Mini App ichida)

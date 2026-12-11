@@ -167,9 +167,11 @@ Platforma yangi o'rnatilganda guruh tanlanmagan bo'ladi: o'quvchilar «Platforma
 Savolni istalgan vaqtda tahrirlash, faolsizlantirish yoki o'chirish mumkin. O'chirilgan savol bo'yicha o'quvchilarning eski natijalari tahlili saqlanib qoladi.
 Agar testga «savollar soni»dan ko'p savol biriktirilsa, har bir o'quvchiga ulardan tasodifiy tanlanadi.
 
-### Tayyor 3-sinf testlari (1–3-testlar, 75 ta savol)
+### Tayyor 3-sinf testlari (1–6-testlar, 150 ta savol)
 
-Darslik bo'yicha 3 ta test (`database/imports/3-sinf-01-03-testlar.js`, rasmlar `database/imports/rasmlar/`).
+Darslik bo'yicha 6 ta test: 1–3-testlar (`3-sinf-01-03-testlar.js`), 4-test (`3-sinf-04-test.js`) va 5–6-testlar
+(`3-sinf-05-06-testlar.js`, darslikdagi turlardan ~15% qiyinroq); rasmlar `database/imports/rasmlar/` (PNG — Telegram quizida ham ko'rinadi).
+Chizmalarning manbasi SVG: `node database/imports/pic.js <papka>` ularni chiqaradi, so'ng PNG ga aylantiriladi.
 Barcha savollar ochiq javobli: javob yoziladi, kataklar to'ldiriladi, juftliklar moslanadi yoki belgi qo'yiladi.
 Bir buyruq bilan yuklanadi, tasdiqlanadi va 1–4-sinflarga ochiladi (qayta ishga tushirilsa ikki marta yuklanmaydi):
 
@@ -210,6 +212,42 @@ Misollar:
 | 3 | Ko'p xonali sonlar | Nazorat 1 | compare | Taqqoslang | | | | > | 7 × 8\|54 |
 
 Javoblarni tekshirish: `0,5`, `0.5` va `1/2` bir xil; `1 1/2` = `1.5`; o'lchov birligi (`12 sm`) va `x =` e'tiborga olinmaydi; `3×4`, `3x4`, `36:4` kabi ifodalar hisoblanadi.
+
+### Bitta fayl — bitta test
+
+**Testlar → 📥 Fayldan test yuklash.** Fayl tepasida test sozlamalari (har qatorda `kalit | qiymat`), pastida savollar jadvali
+(yuqoridagi ustunlar, faqat `sinf` va `test`siz). Yuklashdan oldin har bir qator tekshiriladi; xato bo'lsa, qator raqami bilan ko'rsatiladi
+va hech narsa yozilmaydi. Yangi mavzu nomi yozilsa — mavzu yaratiladi. Shu nomli test bo'lsa, «almashtirish» belgisi bilan yangilanadi.
+Namuna savollar va «Qo'llanma» varag'i bor shablon: **Testlar → 📄 Shablon**. Har bir testni shu ko'rinishda yuklab olish: test ichida **⬇ Excel**.
+
+| Sozlama | Qiymat |
+|---|---|
+| `test_nomi` | Test nomi |
+| `sinf` | 1–4 |
+| `vaqt_daqiqa` | butun test uchun vaqt (standart 40) |
+| `ochiq_sinflar` | `1,2,3,4` yoki `hamma` |
+| `holat` | `faol` — o'quvchilar ko'radi · `qoralama` — yashirin (masalan, faqat Telegram quizi uchun) |
+| `aralashtirish` | `ha` / `yo'q` |
+| `mavzu` | savol qatorida mavzu bo'sh bo'lsa — shu mavzu |
+| `tavsif` | o'quvchiga ko'rinadigan izoh |
+
+## Kun savoli
+
+Admin **Kun savoli** bo'limida istalgan kunga (bugun ham) istalgan tasdiqlangan savolni bir sinfga yoki barcha sinflarga belgilaydi.
+Belgilanmagan kunga tizim o'zi savol tanlaydi: avval shu sinfning savollaridan, bo'lmasa shu sinfga ochiq faol testlardan,
+u ham bo'lmasa istalgan tasdiqlangan savoldan (oxirgi 30 kunda takrorlanmagan). O'quvchilar javob bergan kun savoli almashtirilmaydi.
+
+## Telegram guruh va kanalda quiz
+
+1. Botni guruh yoki kanalga **admin** qiling (xabar yuborish huquqi bilan).
+2. O'sha chatda platforma admini `/quiz` yozadi → test, savollar soni va vaqt tanlanadi. `/stop` — to'xtatish.
+   Yoki admin panel → **📣 Guruhda quiz** → chat → **▶ Quiz boshlash** (chat ro'yxatda bo'lmasa, `@username` yoki ID bilan qo'shiladi).
+3. Bot savollarni Telegram «quiz» so'rovnomasi qilib birma-bir tashlaydi, yarmida peshqadamni aytadi, oxirida g'oliblarni (🥇🥈🥉) shu chatga e'lon qiladi.
+   Kanalda ovozlar anonim — umumiy foiz chiqadi. Natijalar tarixi va Excel admin panelda.
+
+Variantli savollar o'z variantlari bilan chiqadi; ochiq javobli savollarda admin kiritgan to'g'ri javob yoniga yaqin noto'g'ri variantlar qo'shiladi.
+Moslashtirish va SVG rasmli savollar quizga kirmaydi. Server qayta ishga tushsa, quiz to'xtagan joyidan davom etadi.
+Bot o'zicha hech qachon quiz boshlamaydi.
 
 ## Xavfsizlik
 

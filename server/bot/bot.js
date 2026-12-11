@@ -1,6 +1,6 @@
-// Telegram bot — Mini App uchun kirish eshigi. Long polling (webhook o'chiriladi).
-// Bot faqat foydalanuvchining o'z /start yoki /admin buyrug'iga javob beradi; o'zicha hech kimga
-// xabar yubormaydi, guruhlarga hech narsa yozmaydi. Barcha bildirishnomalar Mini App ichida.
+// Telegram bot — Mini App uchun kirish eshigi va guruh/kanallardagi quiz. Long polling (webhook o'chiriladi).
+// Shaxsiy chatda faqat foydalanuvchining o'z /start yoki /admin buyrug'iga javob beradi. Guruh va kanalga faqat
+// platforma admini /quiz bilan (yoki admin paneldan) boshlagan quizni yozadi — o'zicha hech kimga xabar yubormaydi.
 'use strict';
 const fs = require('node:fs');
 const os = require('node:os');
@@ -8,6 +8,7 @@ const path = require('node:path');
 const config = require('../config');
 const { tg } = require('./telegram-api');
 const { run, get } = require('../database/db');
+const quiz = require('./quiz');
 
 const START_TEXT = `🧮 MATEMATIKA OLAMIGA XUSH KELIBSIZ!
 
@@ -17,7 +18,9 @@ Bu yerda siz:
 🎯 Qiziqarli topshiriqlarni bajarasiz.
 🚀 Prezident maktabiga tayyorgarlik ko'rasiz.`;
 
-const state = { running: false, username: null, last_error: null, last_ok: null, polling: false, lock: null, stopped: false };
+const state = { running: false, username: null, id: null, last_error: null, last_ok: null, polling: false, lock: null, stopped: false };
+quiz.ctl.botName = () => state.username;
+const botId = () => state.id;
 const status = () => ({ username: state.username, running: state.running, polling: state.polling, last_error: state.last_error, last_ok: state.last_ok, configured: !!config.botToken, app_url: config.appUrl || null });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -46,7 +49,7 @@ function releaseLock() {
 
 // ---------------------------------------------------------------- yangilanishlar
 function rememberChat(chat, botStatus) {
-  if (!chat || !['group', 'supergroup'].includes(chat.type)) return;
+  if (!chat || !['group', 'supergroup', 'channel'].includes(chat.type)) return;
   run(`INSERT INTO telegram_groups(chat_id, title, type, bot_status, updated_at) VALUES(?,?,?,?,?)
     ON CONFLICT(chat_id) DO UPDATE SET title=excluded.title, type=excluded.type, bot_status=COALESCE(excluded.bot_status, bot_status), updated_at=excluded.updated_at`,
   chat.id, String(chat.title || '').slice(0, 200), chat.type, botStatus || null, Date.now());
@@ -54,7 +57,10 @@ function rememberChat(chat, botStatus) {
 
 async function onUpdate(u) {
   if (u.my_chat_member) rememberChat(u.my_chat_member.chat, u.my_chat_member.new_chat_member?.status);
-  const m = u.message;
+  if (u.callback_query) return quiz.onCallback(u.callback_query);
+  if (u.poll_answer) return quiz.onPollAnswer(u.poll_answer);
+  if (u.poll) return quiz.onPoll(u.poll);
+  const m = u.message || u.channel_post;
   if (!m) return;
   if (m.migrate_to_chat_id) { // oddiy guruh supergroupga aylandi — ID o'zgaradi
     const settings = require('../services/settings');
@@ -62,6 +68,7 @@ async function onUpdate(u) {
     return;
   }
   rememberChat(m.chat);
+  if (await quiz.onCommand(m)) return;
   if (m.chat.type !== 'private' || !/^\/(start|admin)(@\w+)?(\s|$)/.test(m.text || '')) return;
   const isAdmin = !!get('SELECT 1 FROM admins WHERE tg_id=?', m.from?.id);
   const isAdminCmd = /^\/admin/.test(m.text);
@@ -79,6 +86,7 @@ async function onUpdate(u) {
 async function setup() {
   const me = await tg('getMe');
   state.username = me.username;
+  state.id = me.id;
   await tg('deleteWebhook', { drop_pending_updates: false });
   if (httpsApp()) {
     await tg('setChatMenuButton', { menu_button: { type: 'web_app', text: '🧮 Matematika', web_app: { url: miniUrl('/') } } });
@@ -86,6 +94,10 @@ async function setup() {
     console.warn('[bot] APP_URL https emas — menyu tugmasi o\'rnatilmadi. Mini App faqat HTTPS orqali ishlaydi.');
   }
   await tg('setMyCommands', { commands: [{ command: 'start', description: 'Matematikani boshlash' }] });
+  // Guruh/kanal adminlariga ko'rinadigan buyruqlar
+  await tg('setMyCommands', { scope: { type: 'all_chat_administrators' }, commands: [
+    { command: 'quiz', description: 'Matematik quizni boshlash' }, { command: 'stop', description: "Quizni to'xtatish va natijani chiqarish" }] }).catch(() => {});
+  quiz.resume();
   console.log(`[bot] @${state.username} tayyor`);
 }
 
@@ -100,7 +112,7 @@ async function loop() {
     }
     try {
       state.polling = true;
-      const ups = await tg('getUpdates', { offset, timeout: config.pollTimeoutSec, allowed_updates: ['message', 'my_chat_member'] }, (config.pollTimeoutSec + 15) * 1000);
+      const ups = await tg('getUpdates', { offset, timeout: config.pollTimeoutSec, allowed_updates: ['message', 'my_chat_member', 'channel_post', 'callback_query', 'poll_answer', 'poll'] }, (config.pollTimeoutSec + 15) * 1000);
       heartbeat();
       state.last_ok = Date.now(); conflictLogged = false;
       for (const u of ups) {
@@ -137,4 +149,4 @@ async function start() {
 
 function stop() { state.stopped = true; releaseLock(); }
 
-module.exports = { start, stop, status, onUpdate, START_TEXT };
+module.exports = { start, stop, status, onUpdate, botId, START_TEXT };

@@ -17,7 +17,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Soxta Telegram Bot API: chaqiruvlarni yozib boradi, getUpdates navbatini va getChatMember javobini boshqaramiz
 async function mockTelegram() {
-  const m = { calls: [], updates: [], members: {}, memberError: false, port: 0 };
+  const m = { calls: [], updates: [], members: {}, memberError: false, port: 0, seq: 100 };
   m.server = http.createServer((req, res) => {
     let body = '';
     req.on('data', (c) => { body += c; });
@@ -37,6 +37,9 @@ async function mockTelegram() {
         if (m.memberError) { res.writeHead(502, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: false, error_code: 502, description: 'Bad Gateway' })); }
         return reply({ status: m.members[params.user_id] || 'left', user: { id: params.user_id } });
       }
+      if (method === 'sendPoll') { m.seq++; return reply({ message_id: m.seq, poll: { id: 'poll' + m.seq } }); }
+      if (/^send(Message|Photo)$/.test(method)) return reply({ message_id: ++m.seq });
+      if (method === 'getChatAdministrators') return reply([]);
       return reply(true);
     });
   });

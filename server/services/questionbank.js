@@ -193,4 +193,4 @@ function exportRows(filter) {
 // Ustunlar izohi admin panelda va README da.
 const templateRows = () => [Q.SHEET_HEADER];
 
-module.exports = { create, update, setActive, remove, getOne, list, importPreview, importCommit, exportRows, templateRows };
+module.exports = { insertQuestion: insert, create, update, setActive, remove, getOne, list, importPreview, importCommit, exportRows, templateRows };

@@ -9,6 +9,7 @@ import { renderQuestions } from '../admin/questions.js';
 import { renderAttempts, renderBoard } from '../admin/results.js';
 import { renderReports } from '../admin/reports.js';
 import { renderDaily } from '../admin/daily.js';
+import { renderQuiz } from '../admin/quiz.js';
 import { renderSettings } from '../admin/settings.js';
 import { renderAdmins } from '../admin/admins.js';
 import { renderBackups } from '../admin/backup.js';
@@ -23,6 +24,7 @@ const NAV = [
   { id: 'board', e: '🏆', t: 'Reyting', fn: renderBoard },
   { id: 'reports', e: '📈', t: 'Hisobotlar', fn: renderReports },
   { id: 'daily', e: '🎯', t: "Kun savoli va e'lonlar", fn: renderDaily },
+  { id: 'quiz', e: '📣', t: 'Guruhda quiz', fn: renderQuiz },
   { id: 'settings', e: '⚙️', t: 'Sozlamalar', fn: renderSettings },
   { id: 'admins', e: '🛡', t: 'Adminlar va audit', fn: renderAdmins },
   { id: 'backups', e: '💾', t: 'Zaxira nusxa', fn: renderBackups, super: true },

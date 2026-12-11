@@ -1,5 +1,6 @@
 // Kun savoli: har kuni har bir sinf uchun bitta savol. Admin oldindan belgilashi mumkin,
-// aks holda server o'zi so'nggi 30 kunda takrorlanmagan savolni tanlaydi.
+// aks holda server o'zi so'nggi 30 kunda takrorlanmagan savolni tanlaydi: avval shu sinfning savollaridan,
+// bo'lmasa shu sinfga ochilgan faol testlardagi savollardan, u ham bo'lmasa istalgan tasdiqlangan savoldan.
 'use strict';
 const { get, all, run, tx } = require('../database/db');
 const { now, dayKey, addDays } = require('../utils/time');
@@ -12,10 +13,14 @@ const attempts = require('./attempts');
 function ensure(grade, day = dayKey()) {
   let c = get('SELECT * FROM daily_challenges WHERE day=? AND grade=?', day, grade);
   if (c) return c;
-  const q = get(`SELECT id FROM questions WHERE active=1 AND grade=? AND kind IN ('mcq','number','expression','compare','sequence')
-      AND id NOT IN (SELECT question_id FROM daily_challenges WHERE grade=? AND day >= ?)
-    ORDER BY difficulty>1 DESC, random() LIMIT 1`, grade, grade, addDays(day, -30))
-    || get("SELECT id FROM questions WHERE active=1 AND grade=? ORDER BY random() LIMIT 1", grade);
+  const since = addDays(day, -30);
+  const fresh = `active=1 AND kind IN ('mcq','number','expression','compare','sequence')
+    AND id NOT IN (SELECT question_id FROM daily_challenges WHERE grade=? AND day >= ?)`;
+  const q = get(`SELECT id FROM questions WHERE ${fresh} AND grade=? ORDER BY difficulty>1 DESC, random() LIMIT 1`, grade, since, grade)
+    || get(`SELECT id FROM questions WHERE ${fresh} AND id IN (SELECT tq.question_id FROM test_questions tq JOIN tests t ON t.id=tq.test_id
+        WHERE t.status='active' AND ${attempts.OPEN_SQL}) ORDER BY difficulty>1 DESC, random() LIMIT 1`, grade, since, grade)
+    || get(`SELECT id FROM questions WHERE ${fresh} ORDER BY random() LIMIT 1`, grade, since)
+    || get("SELECT id FROM questions WHERE active=1 AND kind IN ('mcq','number','expression','compare','sequence') ORDER BY random() LIMIT 1");
   if (!q) return null;
   run('INSERT OR IGNORE INTO daily_challenges(day, grade, question_id) VALUES(?,?,?)', day, grade, q.id);
   return get('SELECT * FROM daily_challenges WHERE day=? AND grade=?', day, grade);
@@ -79,16 +84,24 @@ function plan(days = 7) {
   return out;
 }
 
+// Admin istalgan tasdiqlangan savolni bir sinfga yoki barcha sinflarga (grade: 'all') belgilaydi.
+// Javob berilgan sinflar o'tkazib yuboriladi (o'quvchi javobi boshqa savolga yopishib qolmasin).
 function setFor(actor, { day, grade, question_id }) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day))) bad("Sana noto'g'ri");
   if (day < dayKey()) bad("O'tgan kun uchun belgilab bo'lmaydi");
-  const q = get('SELECT * FROM questions WHERE id=? AND active=1', Number(question_id));
-  if (!q) bad('Savol topilmadi');
-  if (q.grade !== Number(grade)) bad('Savol boshqa sinf uchun');
-  const c = get('SELECT * FROM daily_challenges WHERE day=? AND grade=?', day, grade);
-  if (c && get('SELECT 1 FROM daily_answers WHERE challenge_id=?', c.id)) bad("Bu savolga o'quvchilar javob berib bo'lgan — almashtirib bo'lmaydi");
-  run(`INSERT INTO daily_challenges(day, grade, question_id, set_by) VALUES(?,?,?,?)
-    ON CONFLICT(day, grade) DO UPDATE SET question_id=excluded.question_id, set_by=excluded.set_by`, day, grade, q.id, actor.tg_id);
+  const q = get(`SELECT * FROM questions WHERE id=? AND active=1 AND kind IN ('mcq','number','expression','compare','sequence')`, Number(question_id));
+  if (!q) bad('Savol topilmadi yoki kun savoliga mos emas');
+  const grades = grade === 'all' ? [1, 2, 3, 4] : [Number(grade)];
+  if (grades.some((g) => ![1, 2, 3, 4].includes(g))) bad("Sinf noto'g'ri");
+  const skipped = [];
+  for (const g of grades) {
+    const c = get('SELECT * FROM daily_challenges WHERE day=? AND grade=?', day, g);
+    if (c && c.question_id !== q.id && get('SELECT 1 FROM daily_answers WHERE challenge_id=?', c.id)) { skipped.push(g); continue; }
+    run(`INSERT INTO daily_challenges(day, grade, question_id, set_by) VALUES(?,?,?,?)
+      ON CONFLICT(day, grade) DO UPDATE SET question_id=excluded.question_id, set_by=excluded.set_by`, day, g, q.id, actor.tg_id);
+  }
+  if (skipped.length === grades.length) bad("Bu kun savoliga o'quvchilar javob berib bo'lgan — almashtirib bo'lmaydi. Ertangi kunga belgilang.");
+  return { skipped };
 }
 
 module.exports = { ensure, today, answer, plan, setFor };

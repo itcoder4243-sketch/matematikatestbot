@@ -7,7 +7,7 @@ export async function renderDaily(el) {
   const days = [...new Set(plan.map((p) => p.day))];
   mount(el, html`
     <div class="panel" style="margin-top:0"><h3>🎯 Kun savoli — 7 kunlik reja</h3>
-      <p class="hint" style="margin-bottom:10px">Belgilanmagan kunga tizim shu sinfning <b>tasdiqlangan</b> savollaridan (oxirgi 30 kunda ishlatilmagan) birini oladi. Savollarni o'zingiz tanlashingiz mumkin.</p>
+      <p class="hint" style="margin-bottom:10px">Siz belgilagan savol chiqadi. Belgilanmagan kunga tizim o'zi <b>tasdiqlangan</b> savollardan birini oladi (oxirgi 30 kunda ishlatilmagan): avval shu sinfnikidan, bo'lmasa shu sinfga ochiq testlardan.</p>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Kun</th>${[1, 2, 3, 4].map((g) => html`<th>${gradeName(g)}</th>`)}</tr></thead>
       <tbody>${days.map((day) => html`<tr><td><b>${day.slice(5)}</b></td>${[1, 2, 3, 4].map((g) => {
         const c = plan.find((p) => p.day === day && p.grade === g).challenge;
@@ -36,16 +36,32 @@ export async function renderDaily(el) {
   });
 }
 
+// Istalgan tasdiqlangan savol tanlanadi (boshqa sinfniki ham — masalan 3-sinf testi barcha sinflarga ochiq bo'lsa)
+const DAILY_KINDS = ['mcq', 'number', 'expression', 'compare', 'sequence'];
 async function pickDaily(day, grade, onDone) {
-  const d = await api('/api/admin/questions?' + qs({ grade, status: 'active', size: 100 }));
   const s = sheet(html`<h2 style="margin-bottom:10px">${day} · ${gradeName(grade)} — kun savoli</h2>
-    <div class="tbl-wrap" style="max-height:60vh"><table class="tbl"><tbody>${d.rows.length ? d.rows.map((q) => html`<tr class="click" data-act="set" data-id="${q.id}">
-      <td><code class="k">${q.id}</code></td><td class="qtext">${q.text || kindName(q.kind)}</td><td><span class="hint">${q.topic_title || ''}</span></td></tr>`)
-    : emptyRow(3, "Bu sinfda tasdiqlangan savol yo'q")}</tbody></table></div>`, { cls: 'wide' });
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <input class="input grow" id="dp-q" placeholder="🔎 Savol matnidan qidirish" style="min-width:180px">
+      <select class="input" id="dp-g" style="width:auto">${gradeOptions('', { all: 'Barcha sinflar savollari' })}</select></div>
+    <label class="row" style="gap:8px;margin-bottom:10px"><input type="checkbox" id="dp-all"> <span>Shu kuni <b>barcha sinflarga</b> shu savol chiqsin</span></label>
+    <div class="tbl-wrap" style="max-height:55vh" id="dp-list"><div class="spinner"></div></div>`, { cls: 'wide' });
+  const load = async () => {
+    const d = await api('/api/admin/questions?' + qs({ grade: $('#dp-g', s.el).value || null, q: $('#dp-q', s.el).value.trim() || null, status: 'active', size: 100 }));
+    const rows = d.rows.filter((q) => DAILY_KINDS.includes(q.kind));
+    mount($('#dp-list', s.el), html`<table class="tbl"><tbody>${rows.length ? rows.map((q) => html`<tr class="click" data-act="set" data-id="${q.id}">
+      <td><code class="k">${q.id}</code></td><td class="qtext">${q.text || kindName(q.kind)}</td><td><span class="hint">${gradeName(q.grade)} · ${q.tests || q.topic_title || ''}</span></td></tr>`)
+    : emptyRow(3, "Tasdiqlangan savol topilmadi")}</tbody></table>`);
+  };
+  let t;
+  $('#dp-q', s.el).oninput = () => { clearTimeout(t); t = setTimeout(load, 300); };
+  $('#dp-g', s.el).onchange = load;
+  load();
   actions(s.el, {
     set: async (b) => {
-      await api('/api/admin/daily', { method: 'PUT', body: { day, grade, question_id: Number(b.dataset.id) } });
-      toast('Kun savoli belgilandi', 'ok'); s.close(); onDone();
+      const all = $('#dp-all', s.el).checked;
+      const r = await api('/api/admin/daily', { method: 'PUT', body: { day, grade: all ? 'all' : grade, question_id: Number(b.dataset.id) } });
+      toast(r.skipped?.length ? `Belgilandi. ${r.skipped.map(gradeName).join(', ')}: javob berilgani uchun o'zgarmadi` : 'Kun savoli belgilandi', 'ok', 4000);
+      s.close(); onDone();
     },
   });
 }

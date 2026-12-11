@@ -32,7 +32,8 @@ test('bot: ishga tushganda getMe, deleteWebhook, menyu tugmasi, faqat /start buy
   assert.deepEqual(calls.find((c) => c.method === 'setMyCommands').params.commands.map((c) => c.command), ['start']);
   const gu = calls.find((c) => c.method === 'getUpdates').params;
   assert.equal(gu.timeout, 25);
-  assert.deepEqual(gu.allowed_updates, ['message', 'my_chat_member']);
+  // guruh/kanal quizi uchun: kanal postlari, tugmalar va so'rovnoma javoblari ham keladi
+  assert.deepEqual(gu.allowed_updates, ['message', 'my_chat_member', 'channel_post', 'callback_query', 'poll_answer', 'poll']);
 });
 
 test("bot: /start — o'quvchiga bitta tugma, adminga admin panel tugmasi ham; guruhda javob bermaydi", async () => {

@@ -276,4 +276,4 @@ function finishStale() {
   return rows.length;
 }
 
-module.exports = { startTest, startTopic, startQuick, startMistakes, mistakeQuestions, state, save, finish, result, history, testsFor, topicsFor, finishStale, clientView };
+module.exports = { OPEN_SQL, openFor, startTest, startTopic, startQuick, startMistakes, mistakeQuestions, state, save, finish, result, history, testsFor, topicsFor, finishStale, clientView };
