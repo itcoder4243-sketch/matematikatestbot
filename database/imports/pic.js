@@ -27,6 +27,7 @@ if (require.main === module) {
   const out = process.argv[2] || DIR;
   require('./3-sinf-04-test');
   require('./3-sinf-05-06-testlar');
+  require('./3-sinf-07-test');
   for (const [name, s] of Object.entries(SOURCES)) fs.writeFileSync(path.join(out, name + '.svg'), s);
   console.log(Object.keys(SOURCES).join(' '));
 }

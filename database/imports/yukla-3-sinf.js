@@ -1,4 +1,4 @@
-// 3-sinf 1–6-testlarni platformaga yuklash (bir martalik buyruq, qayta ishga tushirish xavfsiz).
+// 3-sinf 1–7-testlarni platformaga yuklash (bir martalik buyruq, qayta ishga tushirish xavfsiz).
 //   node database/imports/yukla-3-sinf.js            — barcha sinflarga (1–4) ochadi
 //   node database/imports/yukla-3-sinf.js --grades 3 — faqat 3-sinfga
 // Savollar admin bergan materialdan (PDF testlar) olingan; tasdiqlovchi sifatida SUPERADMIN_TG_IDS dagi
@@ -22,8 +22,8 @@ if (!admin) {
 db.open();
 const bank = require('../../server/services/questionbank');
 const audit = require('../../server/services/audit');
-// Har bir manba: 1–3-testlar, 4-test va 5–6-testlar (takrorlash). Yangi test qo'shilsa — shu ro'yxatga.
-const SOURCES = [require('./3-sinf-01-03-testlar'), require('./3-sinf-04-test'), require('./3-sinf-05-06-testlar')];
+// Har bir manba: 1–3-testlar, 4-test, 5–6-testlar va 7-test (takrorlash). Yangi test qo'shilsa — shu ro'yxatga.
+const SOURCES = [require('./3-sinf-01-03-testlar'), require('./3-sinf-04-test'), require('./3-sinf-05-06-testlar'), require('./3-sinf-07-test')];
 const media = require('../../server/services/media');
 const TESTS = Object.assign({}, ...SOURCES.map((x) => x.TESTS));
 const rows = () => [SOURCES[0].rows()[0], ...SOURCES.flatMap((x) => x.rows().slice(1))];
