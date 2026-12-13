@@ -58,44 +58,65 @@ test("guruhda: oddiy a'zo /quiz yozsa — javob yo'q; admin /quiz → test → s
   const cnt = await until(() => calls('editMessageText').find((c) => /Nechta savol/.test(c.params.text)));
   cb(cnt.params.reply_markup.inline_keyboard[0][0].callback_data);
   const tm = await until(() => calls('editMessageText').find((c) => /qancha vaqt/.test(c.params.text)));
-  cb(tm.params.reply_markup.inline_keyboard[0][0].callback_data);
+  cb(tm.params.reply_markup.inline_keyboard[0].at(-1).callback_data); // 90 s — test vaqti 100 baravar tez
   await until(() => calls('editMessageText').find((c) => /quiz boshlanadi/.test(c.params.text)));
 
-  const p1 = await until(() => calls('sendPoll')[0]);
-  assert.equal(p1.params.type, 'quiz');
-  assert.equal(p1.params.is_anonymous, false);
-  // o'quvchi birinchi savolga to'g'ri javob beradi
-  push({ poll_answer: { poll_id: 'poll' + (ctx.tg.seq), user: { id: 8001, first_name: 'Ali', username: 'ali_bola' }, option_ids: [p1.params.correct_option_id] } });
+  // savol — tugmali xabar; variantlar qisqa bo'lgani uchun tugmalarning o'zida
+  const isQ = (c) => c.params.chat_id === GROUP.id && c.params.reply_markup?.inline_keyboard?.flat().some((b) => /^a:/.test(b.callback_data));
+  const q1 = await until(() => calls('sendMessage').find(isQ));
+  assert.match(q1.params.text, /1\/2-savol/);
+  const btns = q1.params.reply_markup.inline_keyboard.flat();
+  assert.deepEqual(btns.map((b) => b.text), ['3', '4', '5']);
+  const kid = (id, first_name, username, text) => push({ callback_query: { id: `k${id}-${upd}`, from: { id, first_name, username }, data: btns.find((b) => b.text === text).callback_data, message: { message_id: 1, chat: GROUP } } });
+  kid(8001, 'Ali', 'ali_bola', '4');
+  kid(8002, 'Vali', undefined, '3');
+  kid(8001, 'Ali', 'ali_bola', '5'); // ikkinchi bosish hisobga olinmaydi
+  const toasts = await until(() => { const t = calls('answerCallbackQuery').filter((c) => /^k800/.test(c.params.callback_query_id)); return t.length === 3 ? t : null; });
+  assert.match(toasts[0].params.text, /To'g'ri/);
+  assert.match(toasts[1].params.text, /noto'g'ri/);
+  assert.match(toasts[2].params.text, /javob berdingiz/);
+
+  // vaqt tugagach: tugmalar olinadi, to'g'ri javob va eng tez chiqadi
+  const closed = await until(() => calls('editMessageText').find((c) => c.params.chat_id === GROUP.id && /To'g'ri javob/.test(c.params.text)), 15000);
+  assert.match(closed.params.text, /To'g'ri javob: <b>B\) 4<\/b>/);
+  assert.match(closed.params.text, /Javob berdi: 2 · to'g'ri: 1/);
+  assert.match(closed.params.text, /Eng tez: Ali \(@ali_bola\)/);
+  assert.deepEqual(closed.params.reply_markup.inline_keyboard, []);
+
   const res = await until(() => calls('sendMessage').find((c) => c.params.chat_id === GROUP.id && /yakunlandi/.test(c.params.text)), 15000);
-  assert.equal(calls('sendPoll').length, 2);
+  assert.equal(calls('sendMessage').filter(isQ).length, 2);
   assert.match(res.params.text, /🥇 Ali \(@ali_bola\) — 1\/2/);
+  assert.match(res.params.text, /🥈 <a href="tg:\/\/user\?id=8002">Vali<\/a> — 0\/2/);
   assert.equal(res.params.parse_mode, 'HTML');
   assert.match(res.params.reply_markup.inline_keyboard[0][0].url, /t\.me\/test_math_bot\?start=quiz/);
+  assert.equal(calls('sendPoll').length, 0, "so'rovnoma ishlatilmaydi");
 
   const d = await A.call('GET', '/api/admin/quiz');
   assert.ok(d.chats.some((c) => c.chat_id === GROUP.id), "guruh ro'yxatga tushdi");
   const h = d.history[0];
   assert.equal(h.status, 'done');
-  assert.equal(h.participants, 1);
+  assert.equal(h.participants, 2);
   const x = await A.call('POST', `/api/admin/quiz/runs/${h.id}/export`, {});
   assert.match(x.url, /^\/api\/dl\//);
 });
 
-test('admin paneldan boshlash va to\'xtatish: natija baribir chatga chiqadi; kanalda ovozlar anonim', async () => {
+test("admin paneldan boshlash va to'xtatish: kanalda ham bolalar ismi bilan qatnashadi, natija chatga chiqadi", async () => {
   const CH = { id: -100888, title: 'Matematika kanali', type: 'channel' };
   push({ my_chat_member: { chat: CH, new_chat_member: { status: 'administrator' } } });
   let d;
   for (let i = 0; i < 80; i++) { d = await A.call('GET', '/api/admin/quiz'); if (d.chats.some((c) => c.chat_id === CH.id)) break; await new Promise((r) => setTimeout(r, 50)); }
   assert.ok(d.chats.some((c) => c.chat_id === CH.id), "kanal ro'yxatga tushdi");
   const t = d.tests.find((x) => x.title === 'Quiz testi');
-  const before = calls('sendPoll').length;
-  await A.call('POST', '/api/admin/quiz/start', { chat_id: CH.id, test_id: t.id, sec: 60, count: 2 });
+  await A.call('POST', '/api/admin/quiz/start', { chat_id: CH.id, test_id: t.id, sec: 600, count: 2 });
   const again = await ctx.req('POST', '/api/admin/quiz/start', { token: await ctx.login(SUPER), body: { chat_id: CH.id, test_id: t.id, sec: 60 }, ip: '10.9.9.9' });
   assert.equal(again.status, 400, 'bitta chatda bir vaqtda bitta quiz');
-  await until(() => calls('sendPoll').length > before);
-  assert.equal(calls('sendPoll').at(-1).params.is_anonymous, true);
+  const q = await until(() => calls('sendMessage').find((c) => c.params.chat_id === CH.id && c.params.reply_markup?.inline_keyboard?.flat().some((b) => /^a:/.test(b.callback_data))));
+  push({ callback_query: { id: 'ch1', from: { id: 9001, first_name: 'Nodira' }, data: q.params.reply_markup.inline_keyboard[0][0].callback_data, message: { message_id: 2, chat: CH } } });
+  await until(() => calls('answerCallbackQuery').find((c) => c.params.callback_query_id === 'ch1'));
   await A.call('POST', `/api/admin/quiz/${CH.id}/stop`, {});
   const res = calls('sendMessage').find((c) => c.params.chat_id === CH.id && /to'xtatildi/.test(c.params.text));
   assert.ok(res, 'natija kanalga chiqdi');
+  assert.match(res.params.text, /Nodira/);
+  assert.ok(calls('editMessageText').some((c) => c.params.chat_id === CH.id && /To'g'ri javob/.test(c.params.text)), "ochiq savol yopildi");
   assert.equal((await A.call('GET', '/api/admin/quiz')).running.length, 0);
 });

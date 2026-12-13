@@ -242,8 +242,10 @@ u ham bo'lmasa istalgan tasdiqlangan savoldan (oxirgi 30 kunda takrorlanmagan). 
 1. Botni guruh yoki kanalga **admin** qiling (xabar yuborish huquqi bilan).
 2. O'sha chatda platforma admini `/quiz` yozadi → test, savollar soni va vaqt tanlanadi. `/stop` — to'xtatish.
    Yoki admin panel → **📣 Guruhda quiz** → chat → **▶ Quiz boshlash** (chat ro'yxatda bo'lmasa, `@username` yoki ID bilan qo'shiladi).
-3. Bot savollarni Telegram «quiz» so'rovnomasi qilib birma-bir tashlaydi, yarmida peshqadamni aytadi, oxirida g'oliblarni (🥇🥈🥉) shu chatga e'lon qiladi.
-   Kanalda ovozlar anonim — umumiy foiz chiqadi. Natijalar tarixi va Excel admin panelda.
+3. Bot savollarni birma-bir tugmali xabar qilib tashlaydi: bola javob tugmasini bosadi va darhol faqat o'ziga ko'rinadigan «✅ / ❌» xabarini oladi
+   (birinchi bosishi hisoblanadi). Vaqt tugagach savol ostida to'g'ri javob, izoh va eng tezlar chiqadi; yarmida peshqadam aytiladi,
+   oxirida g'oliblar (🥇🥈🥉) shu chatga e'lon qilinadi. Kanalda ham ism bilan ishlaydi. Natijalar tarixi va Excel admin panelda.
+   Telegram so'rovnomasi (poll) ishlatilmaydi: ba'zi guruhlarda unga berilgan ovozlar botga yetib kelmadi.
 
 Variantli savollar o'z variantlari bilan chiqadi; ochiq javobli savollarda admin kiritgan to'g'ri javob yoniga yaqin noto'g'ri variantlar qo'shiladi.
 Moslashtirish va SVG rasmli savollar quizga kirmaydi. Server qayta ishga tushsa, quiz to'xtagan joyidan davom etadi.

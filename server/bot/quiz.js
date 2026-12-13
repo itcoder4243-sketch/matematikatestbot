@@ -1,6 +1,6 @@
 // Telegram guruh va kanallarda matematik quiz (QuizBot uslubida).
 // Platforma admini botni guruh/kanalga admin qilib qo'shadi va u yerda /quiz yozadi (yoki admin paneldan boshlaydi).
-// Bot tanlangan testning savollarini vaqt bo'yicha birma-bir «quiz» so'rovnoma qilib tashlaydi va oxirida
+// Bot tanlangan testning savollarini vaqt bo'yicha birma-bir tugmali xabar qilib tashlaydi va oxirida
 // g'oliblarni shu chatga e'lon qiladi. Bot o'zicha hech qachon boshlamaydi — faqat admin buyrug'i bilan.
 //
 // Variantli (mcq) savollar o'z variantlari bilan chiqadi. Ochiq javobli savollarda admin kiritgan to'g'ri javob
@@ -135,7 +135,10 @@ function quizTests() {
 }
 
 // ---------------------------------------------------------------- holat
-const stateOf = (r) => JSON.stringify({ qids: r.qids, polls: r.polls, scores: r.scores, stats: r.stats, next: r.next, msg: r.msg, errors: r.errors || 0, cheered: !!r.cheered });
+// Har bir savol — tugmali xabar (Telegram so'rovnomasi emas): javob tugmani bosish bilan qabul qilinadi, bola darhol
+// o'ziga ko'rinadigan «✅ / ❌» xabarini oladi; vaqt tugagach xabarda to'g'ri javob, izoh va eng tezlar chiqadi.
+// Tugma bosilishi kanalda ham, anonim admin uchun ham ism bilan keladi — so'rovnomaga ovoz esa ba'zi guruhlarda yetib kelmadi.
+const stateOf = (r) => JSON.stringify({ qids: r.qids, open: r.open, scores: r.scores, stats: r.stats, next: r.next, msg: r.msg, errors: r.errors || 0, cheered: !!r.cheered });
 const save = (r) => run('UPDATE quiz_runs SET idx=?, state=?, participants=? WHERE id=?', r.idx, stateOf(r), Object.keys(r.scores).length, r.id);
 
 function start({ chat, testId, sec, count, by, msg }) {
@@ -147,7 +150,7 @@ function start({ chat, testId, sec, count, by, msg }) {
   if (count && count < qids.length) { const keep = new Set(shuffle([...qids]).slice(0, count)); qids = qids.filter((id) => keep.has(id)); }
   sec = Math.min(600, Math.max(10, Number(sec) || 30));
   const r = { chat: chat.id, chatTitle: chat.title || '', channel: chat.type === 'channel', testId: t.id, title: t.title, sec, qids,
-    total: qids.length, idx: 0, polls: {}, scores: {}, stats: {}, msg: msg || null, errors: 0 };
+    total: qids.length, idx: 0, open: null, scores: {}, stats: {}, msg: msg || null, errors: 0 };
   r.id = Number(run(`INSERT INTO quiz_runs(chat_id, chat_title, channel, test_id, title, sec, total, idx, state, started_by, started_at)
     VALUES(?,?,?,?,?,?,?,0,?,?,?)`, r.chat, r.chatTitle, r.channel ? 1 : 0, r.testId, r.title, sec, r.total, stateOf(r), by || null, now()).lastInsertRowid);
   RUNS.set(r.chat, r);
@@ -164,16 +167,18 @@ function schedule(r, ms) {
 
 const FATAL = /chat not found|kicked|not enough rights|have no rights|not a member|CHAT_WRITE_FORBIDDEN|need administrator rights/i;
 
+// Navbat: savol → (vaqt) → yopish: to'g'ri javob → (tanaffus) → keyingi savol … → natija
 async function step(chatId) {
   const r = RUNS.get(chatId);
   if (!r) return;
   try {
+    if (r.open) { await closeQuestion(r); schedule(r, GAP * 1000); return; }
     if (r.idx >= r.total) return await finishRun(r);
-    if (!r.channel && !r.cheered && r.total >= 8 && r.idx === Math.floor(r.total / 2)) await cheer(r);
-    await sendQuestion(r);
+    if (!r.cheered && r.total >= 8 && r.idx === Math.floor(r.total / 2)) await cheer(r);
+    const asked = await askQuestion(r);
     r.idx++;
     r.errors = 0;
-    schedule(r, (r.sec + GAP) * 1000);
+    schedule(r, asked ? r.sec * 1000 : 1000);
   } catch (e) {
     console.error('[quiz]', chatId, e.message);
     r.errors = (r.errors || 0) + 1;
@@ -193,50 +198,98 @@ async function cheer(r) {
     text: `🔥 Yarim yo'lni bosib o'tdik! Yana ${r.total - r.idx} ta savol qoldi.${l && l.ok ? `\n👑 Hozircha peshqadam: ${who(l)} — ${l.ok} ta to'g'ri` : ''}\nDiqqat bilan o'qing, shoshilmang! 💪` });
 }
 
-async function sendQuestion(r) {
-  const row = get('SELECT * FROM questions WHERE id=?', r.qids[r.idx]);
-  const p = row && toPoll(row);
-  if (!p) return; // savol o'chirilgan yoki o'zgargan
-  const n = r.idx + 1, head = `${n}/${r.total}. `;
-  const long = (head + p.text).length > 300 || p.options.some((o) => o.length > 100);
-  const full = `🧮 ${head}${p.text}` + (long ? '\n\n' + p.options.map((o, i) => `${'ABCD'[i]}) ${o}`).join('\n') : '');
-  let textSent = !long;
-  if (p.image) {
-    const cap = long && full.length <= 1024 ? full : undefined;
-    await tg('sendPhoto', { chat_id: r.chat, photo: p.image, caption: cap }, 30000);
-    if (cap) textSent = true;
-  }
-  if (!textSent) await tg('sendMessage', { chat_id: r.chat, text: clip(full, 4096) });
-  const m = await tg('sendPoll', {
-    chat_id: r.chat, type: 'quiz', is_anonymous: r.channel, open_period: r.sec, correct_option_id: p.correct,
-    question: long ? `${n}-savol: to'g'ri javobni tanlang 👆` : head + p.text,
-    options: (long ? p.options.map((_, i) => 'ABCD'[i]) : p.options).map((text) => ({ text })),
-    explanation: p.explanation || undefined,
-  });
-  r.polls[m.poll.id] = { i: r.idx, ans: p.correct, at: now() };
+const LETTERS = 'ABCD';
+// Variantlar qisqa bo'lsa — tugmaning o'zida, uzun bo'lsa — matnda A) B) … va tugmalarda harflar
+function keyboard(r, o, count) {
+  const short = o.options.every((x) => x.length <= 22);
+  const btns = o.options.map((x, i) => ({ text: short ? x : LETTERS[i], callback_data: `a:${r.id}:${o.i}:${i}` }));
+  const rows = btns.length <= 3 ? [btns] : [btns.slice(0, 2), btns.slice(2)];
+  if (count) rows.push([{ text: `👥 Javob berdi: ${count}`, callback_data: `a:${r.id}:${o.i}:n` }]);
+  return { inline_keyboard: rows };
 }
 
-function onPollAnswer(a) {
-  for (const r of RUNS.values()) {
-    const p = r.polls[a.poll_id];
-    if (!p || !a.user || !a.option_ids?.length) continue;
-    const s = r.scores[a.user.id] ||= { id: a.user.id, ok: 0, n: 0, ms: 0 };
-    s.name = [a.user.first_name, a.user.last_name].filter(Boolean).join(' ') || a.user.username || 'Ishtirokchi';
-    s.username = a.user.username || null;
-    s.n++; s.ms += now() - p.at;
-    if (a.option_ids[0] === p.ans) s.ok++;
-    save(r);
-    return;
+async function askQuestion(r) {
+  const row = get('SELECT * FROM questions WHERE id=?', r.qids[r.idx]);
+  const p = row && toPoll(row);
+  if (!p) return false; // savol o'chirilgan yoki o'zgargan
+  const short = p.options.every((x) => x.length <= 22);
+  const text = `🧮 <b>${r.idx + 1}/${r.total}-savol</b>\n\n${esc(p.text)}`
+    + (short ? '' : '\n\n' + p.options.map((x, i) => `${LETTERS[i]}) ${esc(x)}`).join('\n'))
+    + `\n\n⏱ ${r.sec} soniya · javobni pastdagi tugmadan tanlang 👇`;
+  const o = { i: r.idx, at: 0, correct: p.correct, options: p.options, explanation: p.explanation, text, answers: {}, photo: false };
+  let m;
+  if (p.image && text.length <= 1024) {
+    m = await tg('sendPhoto', { chat_id: r.chat, photo: p.image, caption: text, parse_mode: 'HTML', reply_markup: keyboard(r, o) }, 30000);
+    o.photo = true;
+  } else {
+    if (p.image) await tg('sendPhoto', { chat_id: r.chat, photo: p.image }, 30000);
+    m = await tg('sendMessage', { chat_id: r.chat, text, parse_mode: 'HTML', reply_markup: keyboard(r, o) });
   }
+  o.msg = m.message_id;
+  o.at = now();
+  r.open = o;
+  return true;
 }
-function onPoll(poll) {
-  for (const r of RUNS.values()) {
-    const p = r.polls[poll.id];
-    if (!p) continue;
-    r.stats[p.i] = { voters: poll.total_voter_count, right: poll.options[p.ans]?.voter_count || 0 };
-    save(r);
-    return;
-  }
+
+// Bola tugmani bosdi: birinchi javobi qabul qilinadi, natijani faqat o'zi ko'radi
+async function onAnswer(c) {
+  const toast = (text, alert) => tg('answerCallbackQuery', { callback_query_id: c.id, text, show_alert: !!alert }).catch(() => {});
+  const [, runId, idx, opt] = c.data.split(':');
+  const r = [...RUNS.values()].find((x) => x.id === Number(runId));
+  const o = r?.open;
+  if (!o || o.i !== Number(idx)) return toast('⏰ Bu savolning vaqti tugadi. Keyingisini kuting!');
+  if (opt === 'n') return toast(`👥 ${Object.keys(o.answers).length} kishi javob berdi`);
+  const uid = String(c.from.id);
+  if (o.answers[uid]) return toast('🙂 Siz bu savolga javob berdingiz. Keyingisini kuting!');
+  const pick = Number(opt);
+  if (!Number.isInteger(pick) || pick < 0 || pick >= o.options.length) return toast();
+  const ms = now() - o.at, ok = pick === o.correct;
+  o.answers[uid] = { opt: pick, ms };
+  const s = r.scores[uid] ||= { id: c.from.id, ok: 0, n: 0, ms: 0 };
+  s.name = [c.from.first_name, c.from.last_name].filter(Boolean).join(' ') || c.from.username || 'Ishtirokchi';
+  s.username = c.from.username || null;
+  s.n++; s.ms += ms;
+  if (ok) s.ok++;
+  save(r);
+  showCount(r);
+  return toast(ok ? "✅ To'g'ri! Barakalla! 🎉" : "❌ Afsus, noto'g'ri. To'g'ri javob vaqt tugagach ko'rinadi — keyingisida omad! 💪");
+}
+
+// Nechta kishi javob bergani tugma ostida ko'rinadi (Telegram cheklovi uchun 3 soniyada bir marta yangilanadi)
+const COUNT_TIMERS = new Map();
+function showCount(r) {
+  if (COUNT_TIMERS.has(r.chat)) return;
+  COUNT_TIMERS.set(r.chat, setTimeout(() => {
+    COUNT_TIMERS.delete(r.chat);
+    const o = r.open;
+    if (!o || RUNS.get(r.chat) !== r) return;
+    tg('editMessageReplyMarkup', { chat_id: r.chat, message_id: o.msg, reply_markup: keyboard(r, o, Object.keys(o.answers).length) }).catch(() => {});
+  }, 3000 * SCALE));
+}
+
+// Vaqt tugadi: tugmalar olinadi, xabarga to'g'ri javob, izoh va eng tezlar yoziladi
+async function closeQuestion(r) {
+  const o = r.open;
+  r.open = null;
+  clearTimeout(COUNT_TIMERS.get(r.chat)); COUNT_TIMERS.delete(r.chat);
+  const answers = Object.entries(o.answers);
+  const right = answers.filter(([, a]) => a.opt === o.correct).sort((a, b) => a[1].ms - b[1].ms);
+  r.stats[o.i] = { voters: answers.length, right: right.length };
+  save(r);
+  const base = o.text.replace(/\n\n⏱[^\n]*$/, '');
+  const parts = [
+    `\n\n✅ To'g'ri javob: <b>${LETTERS[o.correct]}) ${esc(o.options[o.correct])}</b>`,
+    o.explanation ? `\n💡 ${esc(o.explanation)}` : '',
+    `\n👥 Javob berdi: ${answers.length} · to'g'ri: ${right.length}`,
+    right.length ? `\n⚡ Eng tez: ${right.slice(0, 3).map(([uid, a]) => `${who(r.scores[uid])} (${secs(a.ms)} s)`).join(', ')}` : '',
+  ];
+  const limit = o.photo ? 1024 : 4096;
+  let body = base + parts.join('');
+  if (body.length > limit) body = base + parts[0] + parts[2]; // izoh va ismlarsiz — HTML buzilmasin
+  if (body.length > limit) body = parts[0].trim() + parts[2];
+  await tg(o.photo ? 'editMessageCaption' : 'editMessageText', { chat_id: r.chat, message_id: o.msg, [o.photo ? 'caption' : 'text']: body,
+    parse_mode: 'HTML', reply_markup: { inline_keyboard: [] }, link_preview_options: o.photo ? undefined : { is_disabled: true } })
+    .catch((e) => console.error('[quiz] savolni yopib bo\'lmadi', r.chat, e.message));
 }
 
 // ---------------------------------------------------------------- natija
@@ -252,25 +305,18 @@ function results(r, stopped) {
   const asked = r.idx;
   const lines = [`${stopped ? '⏹' : '🏁'} «${esc(r.title)}» ${stopped ? "to'xtatildi" : 'yakunlandi'}!`, ''];
   const st = Object.entries(r.stats).filter(([, s]) => s.voters > 0);
-  const votes = st.reduce((z, [, s]) => z + s.voters, 0), right = st.reduce((z, [, s]) => z + s.right, 0);
-  let pct = votes ? Math.round((100 * right) / votes) : 0;
-  if (!r.channel) {
-    const rows = Object.values(r.scores).sort((a, b) => b.ok - a.ok || a.ms - b.ms);
-    if (rows.length) pct = Math.round((100 * rows.reduce((z, s) => z + s.ok, 0)) / (rows.length * Math.max(1, asked)));
-    lines.push(`❓ Savollar: ${asked} · 👥 Qatnashdi: ${rows.length} kishi`, '');
-    if (!rows.length) lines.push("Bu safar hech kim javob bermadi. Keyingi quizda kutamiz! 🙂");
-    else {
-      lines.push('🏆 <b>G\'oliblar</b>');
-      rows.slice(0, 25).forEach((s, k) => lines.push(`${MEDALS[k] || `${k + 1}.`} ${who(s)} — ${s.ok}/${asked}${s.ok === asked && asked ? ' 💯' : ''} · ${secs(s.ms)} s`));
-      if (rows.length > 25) lines.push(`… va yana ${rows.length - 25} kishi`);
-    }
-  } else {
-    lines.push(`❓ Savollar: ${asked} · 👥 Eng ko'p qatnashgan: ${Math.max(0, ...st.map(([, s]) => s.voters))} kishi`);
-    lines.push(votes ? `✅ O'rtacha to'g'ri javob: ${pct}%` : 'Bu safar hech kim javob bermadi.');
+  const rows = Object.values(r.scores).sort((a, b) => b.ok - a.ok || a.ms - b.ms);
+  const pct = rows.length ? Math.round((100 * rows.reduce((z, s) => z + s.ok, 0)) / (rows.length * Math.max(1, asked))) : 0;
+  lines.push(`❓ Savollar: ${asked} · 👥 Qatnashdi: ${rows.length} kishi`, '');
+  if (!rows.length) lines.push("Bu safar hech kim javob bermadi. Keyingi quizda kutamiz! 🙂");
+  else {
+    lines.push('🏆 <b>G\'oliblar</b>');
+    rows.slice(0, 25).forEach((s, k) => lines.push(`${MEDALS[k] || `${k + 1}.`} ${who(s)} — ${s.ok}/${asked}${s.ok === asked && asked ? ' 💯' : ''} · ${secs(s.ms)} s`));
+    if (rows.length > 25) lines.push(`… va yana ${rows.length - 25} kishi`);
   }
   const hard = st.map(([i, s]) => ({ i: Number(i), p: s.right / s.voters })).filter((h) => h.p < 1).sort((a, b) => a.p - b.p).slice(0, 2);
   if (hard.length) lines.push('', `🧩 Eng qiyin: ${hard.map((h) => `${h.i + 1}-savol (${Math.round(h.p * 100)}% topdi)`).join(', ')}`);
-  if (votes || Object.keys(r.scores).length) lines.push('', praise(pct));
+  if (rows.length) lines.push('', praise(pct));
   return clip(lines.join('\n'), 4096);
 }
 
@@ -279,6 +325,7 @@ async function finishRun(r, stopped = false) {
   if (r.finishing) return;
   r.finishing = true;
   clearTimeout(TIMERS.get(r.chat));
+  if (r.open) await closeQuestion(r);
   const text = results(r, stopped);
   const name = ctl.botName();
   const kb = name ? { inline_keyboard: [[{ text: '🚀 Platformada mashq qilish', url: `https://t.me/${name}?start=quiz` }]] } : undefined;
@@ -346,6 +393,7 @@ async function onCommand(m) {
 }
 
 async function onCallback(c) {
+  if (/^a:/.test(c.data || '')) return onAnswer(c);
   const answer = (text, alert) => tg('answerCallbackQuery', { callback_query_id: c.id, text, show_alert: !!alert }).catch(() => {});
   if (!c.message || !/^z:/.test(c.data || '')) return answer();
   if (!isAdmin(c.from.id)) return answer('Quizni faqat ustoz (admin) boshqaradi 🙂', true);
@@ -373,7 +421,7 @@ async function onCallback(c) {
 }
 
 const intro = (r) => ({
-  text: `🎉 Matematik quiz boshlanadi!\n\n📝 «${r.title}»\n❓ ${r.total} ta savol · ⏱ har biriga ${r.sec} soniya\n\nTayyormisizlar? ${COUNTDOWN} soniyadan keyin birinchi savol! 🚀\nTo'g'ri va tez javob berganlar g'olib bo'ladi 🏆`,
+  text: `🎉 Matematik quiz boshlanadi!\n\n📝 «${r.title}»\n❓ ${r.total} ta savol · ⏱ har biriga ${r.sec} soniya\n\nJavobni savol ostidagi tugmani bosib tanlaysiz 👇\nTayyormisizlar? ${COUNTDOWN} soniyadan keyin birinchi savol! 🚀\nTo'g'ri va tez javob berganlar g'olib bo'ladi 🏆`,
   reply_markup: kb([[{ text: "⏹ To'xtatish", callback_data: 'z:s' }]]),
 });
 
@@ -396,4 +444,4 @@ async function startFromAdmin({ chatId, testId, sec, count, by }) {
 const running = () => [...RUNS.values()].map((r) => ({ id: r.id, chat_id: r.chat, chat_title: r.chatTitle, channel: r.channel, title: r.title,
   idx: r.idx, total: r.total, sec: r.sec, participants: Object.keys(r.scores).length }));
 
-module.exports = { ctl, toPoll, playable, quizTests, start, startFromAdmin, stop, resume, running, onCommand, onCallback, onPollAnswer, onPoll, results };
+module.exports = { ctl, toPoll, playable, quizTests, start, startFromAdmin, stop, resume, running, onCommand, onCallback, results };

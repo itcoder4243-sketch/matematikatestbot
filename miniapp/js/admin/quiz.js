@@ -12,7 +12,7 @@ export async function renderQuiz(el) {
   const bot = d.bot ? '@' + d.bot : 'bot';
   mount(el, html`
     <div class="panel" style="margin-top:0"><h3>🎯 Guruh va kanallarda matematik quiz</h3>
-      <p class="hint">Bot savollarni Telegram «quiz» so'rovnomasi qilib birma-bir tashlaydi, oxirida g'oliblarni (🥇🥈🥉) shu chatning o'ziga e'lon qiladi.
+      <p class="hint">Bot savollarni birma-bir tugmali xabar qilib tashlaydi: bola javob tugmasini bosadi va darhol «✅ To'g'ri» yoki «❌» xabarini ko'radi. Vaqt tugagach savol ostida to'g'ri javob va eng tezlar chiqadi, oxirida g'oliblar (🥇🥈🥉) shu chatning o'ziga e'lon qilinadi.
         Variantli savollar o'z variantlari bilan, ochiq javobli savollar esa siz kiritgan to'g'ri javob va unga yaqin variantlar bilan chiqadi.</p>
       <ol class="hint" style="margin:10px 0 0 18px;line-height:1.7">
         <li>${bot} ni guruh yoki kanalingizga <b>admin</b> qiling (xabar yuborish huquqi bilan).</li>
@@ -24,7 +24,7 @@ export async function renderQuiz(el) {
     ${d.running.length ? html`<div class="panel"><h3>▶️ Hozir ketyapti</h3><div class="tbl-wrap"><table class="tbl"><tbody>${d.running.map((r) => html`<tr>
       <td><b>${r.title}</b><br><span class="hint">${r.chat_title || r.chat_id}</span></td>
       <td><div class="bar" style="width:140px"><i style="width:${Math.round((100 * r.idx) / r.total)}%"></i></div><span class="hint">${r.idx}/${r.total} savol · ${r.sec} s</span></td>
-      <td>${r.channel ? html`<span class="hint">kanal (anonim)</span>` : html`👥 ${r.participants}`}</td>
+      <td>👥 ${r.participants}</td>
       <td><button class="a-btn sm red" data-act="stop" data-chat="${r.chat_id}">⏹ To'xtatish</button></td></tr>`)}</tbody></table></div></div>` : ''}
 
     <div class="panel"><h3>💬 Chatlar <span class="hint">bot admin bo'lgan guruh va kanallar</span></h3>
@@ -39,10 +39,10 @@ export async function renderQuiz(el) {
       <thead><tr><th>Quiz</th><th>Chat</th><th>Sana</th><th>Qatnashdi</th><th>Holat</th><th></th></tr></thead>
       <tbody>${d.history.length ? d.history.map((h) => html`<tr>
         <td><b>${h.title}</b><br><span class="hint">${h.idx}/${h.total} savol · ${h.sec} s</span></td><td>${h.chat_title || h.chat_id}</td>
-        <td>${fmtDate(h.started_at)}</td><td>${h.channel ? html`<span class="hint">anonim</span>` : h.participants}</td>
+        <td>${fmtDate(h.started_at)}</td><td>${h.participants}</td>
         <td><span class="pill ${STATUS[h.status][1]}">${STATUS[h.status][0]}</span></td>
         <td class="row" style="gap:6px;justify-content:flex-end">${h.result_text ? html`<button class="a-btn sm ghost" data-act="res" data-id="${h.id}">📄 Natija</button>` : ''}
-          ${!h.channel && h.participants ? html`<button class="a-btn sm ghost" data-act="xlsx" data-id="${h.id}">⬇ Excel</button>` : ''}</td></tr>`)
+          ${h.participants ? html`<button class="a-btn sm ghost" data-act="xlsx" data-id="${h.id}">⬇ Excel</button>` : ''}</td></tr>`)
       : emptyRow(6, "Hali quiz o'tkazilmagan")}</tbody></table></div></div>`);
 
   actions(el, {

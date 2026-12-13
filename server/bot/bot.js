@@ -58,8 +58,6 @@ function rememberChat(chat, botStatus) {
 async function onUpdate(u) {
   if (u.my_chat_member) rememberChat(u.my_chat_member.chat, u.my_chat_member.new_chat_member?.status);
   if (u.callback_query) return quiz.onCallback(u.callback_query);
-  if (u.poll_answer) return quiz.onPollAnswer(u.poll_answer);
-  if (u.poll) return quiz.onPoll(u.poll);
   const m = u.message || u.channel_post;
   if (!m) return;
   if (m.migrate_to_chat_id) { // oddiy guruh supergroupga aylandi — ID o'zgaradi
@@ -112,7 +110,7 @@ async function loop() {
     }
     try {
       state.polling = true;
-      const ups = await tg('getUpdates', { offset, timeout: config.pollTimeoutSec, allowed_updates: ['message', 'my_chat_member', 'channel_post', 'callback_query', 'poll_answer', 'poll'] }, (config.pollTimeoutSec + 15) * 1000);
+      const ups = await tg('getUpdates', { offset, timeout: config.pollTimeoutSec, allowed_updates: ['message', 'my_chat_member', 'channel_post', 'callback_query'] }, (config.pollTimeoutSec + 15) * 1000);
       heartbeat();
       state.last_ok = Date.now(); conflictLogged = false;
       for (const u of ups) {
@@ -127,7 +125,8 @@ async function loop() {
         await sleep(30e3);
       } else {
         console.error('[bot]', e.message);
-        await sleep(5000); // xatolikda 5 soniya kutib qayta urinadi
+        // tarmoq uzilishi (code 0) — tez qayta ulanamiz, quiz tugmalari kechikmasin; boshqa xatoda 5 soniya
+        await sleep(e.code === 0 ? 1000 : 5000);
       }
     }
   }
