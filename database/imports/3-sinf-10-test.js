@@ -5,27 +5,13 @@
 // So'zli javoblar (hafta kuni, ism) raqam bilan so'raladi — o'quvchi raqamli klaviatura bilan yozadi.
 'use strict';
 const { SHEET_HEADER } = require('../../server/services/questions');
-const { svg, pic } = require('./pic');
+const { pic, grid, net, kids } = require('./pic');
 
 const TESTS = { 10: '10-test: 18–19-darslar takrorlash' };
 const T = {
   sonlar: "Ko'p xonali sonlar", amal: "Ko'paytirish va bo'lish", kasr: 'Kasr tushunchasi', tenglama: 'Tenglamalar',
   olchov: "O'lchov birliklari", masala: 'Murakkab matnli masalalar', mantiq: 'Mantiqiy fikrlash',
 };
-
-// ---------------------------------------------------------------- chizmalar
-const COLORS = ['#cfe2f7', '#d7f0d2', '#fbe8b0', '#f8d3d0', '#e4dbf5', '#cdeff0', '#fde2c4', '#e0f2fe', '#fce7f3'];
-const grid = (cols, rows, w = 90, h = 70) => svg(30 + cols * w, 30 + rows * h, Array.from({ length: cols * rows }, (_, i) =>
-  `<rect x="${15 + (i % cols) * w}" y="${15 + Math.floor(i / cols) * h}" width="${w}" height="${h}" fill="${COLORS[i % COLORS.length]}" stroke="#1f3a5f" stroke-width="3"/>`).join(''));
-const net = (cells) => svg(360, 280, cells.map(([c, r, v], i) => `<rect x="${20 + c * 80}" y="${20 + r * 80}" width="80" height="80" fill="${COLORS[i]}" stroke="#1f3a5f" stroke-width="3"/>`
-  + `<text x="${60 + c * 80}" y="${72 + r * 80}" text-anchor="middle" font-size="36" font-weight="bold" fill="#1f3a5f">${v}</text>`).join(''));
-const kids = (list) => svg(480, 150, list.map(([nm, c, say], i) => {
-  const x = 80 + i * 160;
-  return `<rect x="${x - 75}" y="5" width="150" height="34" rx="10" fill="#fff" stroke="#1f3a5f" stroke-width="2"/>`
-    + `<text x="${x}" y="28" text-anchor="middle" font-size="13" font-weight="bold" fill="#1f3a5f">${say}</text>`
-    + `<circle cx="${x}" cy="62" r="13" fill="${c}"/><rect x="${x - 15}" y="78" width="30" height="40" rx="10" fill="${c}"/>`
-    + `<text x="${x}" y="140" text-anchor="middle" font-size="15" font-weight="bold" fill="#1f3a5f">${nm} (${i + 1})</text>`;
-}).join(''));
 
 // n — sonli javob, e — ifoda, s — kataklar
 const n = (topic, d, text, ans, unit, steps, extra = {}) => ({ tur: 'number', mavzu: topic, murakkablik: d, savol: text, javob: ans, qoshimcha: unit || '', yechim: steps, ...extra });
