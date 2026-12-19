@@ -23,7 +23,7 @@ db.open();
 const bank = require('../../server/services/questionbank');
 const audit = require('../../server/services/audit');
 // Har bir manba: 1–3-testlar, 4-test, 5–6-testlar, 7-test va 8-test (takrorlash). Yangi test qo'shilsa — shu ro'yxatga.
-const SOURCES = [require('./3-sinf-01-03-testlar'), require('./3-sinf-04-test'), require('./3-sinf-05-06-testlar'), require('./3-sinf-07-test'), require('./3-sinf-08-test'), require('./3-sinf-10-test'), require('./3-sinf-11-13-testlar'), require('./3-sinf-14-16-testlar'), require('./3-sinf-17-20-testlar'), require('./3-sinf-21-25-testlar')];
+const SOURCES = [require('./3-sinf-01-03-testlar'), require('./3-sinf-04-test'), require('./3-sinf-05-06-testlar'), require('./3-sinf-07-test'), require('./3-sinf-08-test'), require('./3-sinf-10-test'), require('./3-sinf-11-13-testlar'), require('./3-sinf-14-16-testlar'), require('./3-sinf-17-20-testlar'), require('./3-sinf-21-25-testlar'), require('./3-sinf-26-30-testlar')];
 const media = require('../../server/services/media');
 const TESTS = Object.assign({}, ...SOURCES.map((x) => x.TESTS));
 const rows = () => [SOURCES[0].rows()[0], ...SOURCES.flatMap((x) => x.rows().slice(1))];
