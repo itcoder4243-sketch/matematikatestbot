@@ -10,6 +10,7 @@ const audit = require('../services/audit');
 const admins = require('../services/admins');
 const settings = require('../services/settings');
 const access = require('../services/access');
+const subscription = require('../services/subscription');
 const sessions = require('../auth/sessions');
 const G = require('../services/gamification');
 const A = require('../services/attempts');
@@ -461,6 +462,36 @@ route('DELETE', '/api/admin/broadcasts/:id', (ctx) => {
   L(ctx, 'broadcast.delete', ctx.params.id);
   return { ok: true };
 }, ADMIN);
+
+// ---------------------------------------------------------------- majburiy obuna (superadmin)
+// Har bir kanal/guruh uchun: bot u yerda admin bo'lishi (a'zolikni faqat shunda tekshira oladi) va havola olinadi.
+async function requiredChat(key) {
+  key = String(key).trim();
+  if (!/^(@[A-Za-z0-9_]{4,64}|-?\d{5,20})$/.test(key)) bad(`«${key}» — kanal @username yoki ID (masalan, -1001234567890) ko'rinishida bo'lsin`);
+  let chat, me;
+  try {
+    chat = await tg('getChat', { chat_id: key });
+    me = await tg('getChatMember', { chat_id: chat.id, user_id: bot.botId() });
+  } catch (e) { bad(`«${key}» topilmadi yoki bot u yerda yo'q: ${e.description || e.message}`); }
+  if (!['group', 'supergroup', 'channel'].includes(chat.type)) bad(`«${key}» guruh yoki kanal emas`);
+  if (me.status !== 'administrator') bad(`Bot «${chat.title}» da admin emas. Uni admin qiling — aks holda obunani tekshira olmaydi.`);
+  let url = chat.username ? `https://t.me/${chat.username}` : chat.invite_link;
+  if (!url) { try { url = await tg('exportChatInviteLink', { chat_id: chat.id }); } catch { /* huquq yo'q */ } }
+  if (!url) bad(`«${chat.title}» uchun taklif havolasini olib bo'lmadi. Botga «Foydalanuvchilarni taklif qilish» huquqini bering.`);
+  return { chat_id: chat.id, title: String(chat.title || '').slice(0, 100), type: chat.type, url };
+}
+route('PUT', '/api/admin/subscription', async (ctx) => {
+  const keys = (Array.isArray(ctx.body.chats) ? ctx.body.chats : []).map(String).filter((x) => x.trim());
+  if (keys.length > 10) bad("Ko'pi bilan 10 ta kanal yoki guruh");
+  const chats = [];
+  for (const k of keys) { const c = await requiredChat(k); if (!chats.some((x) => x.chat_id === c.chat_id)) chats.push(c); }
+  const ig = String(ctx.body.instagram_url || '').trim();
+  if (ig && !/^https:\/\/(www\.)?instagram\.com\/[A-Za-z0-9_.]{1,60}\/?(\?[^\s]*)?$/.test(ig)) bad("Instagram havolasi https://instagram.com/akkaunt ko'rinishida bo'lsin");
+  const s = settings.update({ required_chats: chats, instagram_url: ig });
+  subscription.clearCache();
+  L(ctx, 'subscription.update', null, { chats: chats.map((c) => c.chat_id), instagram: !!ig });
+  return { required_chats: s.required_chats, instagram_url: s.instagram_url };
+}, SUPER);
 
 // ---------------------------------------------------------------- sozlamalar (superadmin)
 route('GET', '/api/admin/settings', () => ({

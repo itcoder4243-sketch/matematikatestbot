@@ -35,8 +35,15 @@ async function mockTelegram() {
       }
       if (method === 'getChatMember') {
         if (m.memberError) { res.writeHead(502, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: false, error_code: 502, description: 'Bad Gateway' })); }
-        return reply({ status: m.members[params.user_id] || 'left', user: { id: params.user_id } });
+        // kanal bo'yicha a'zolik: members['<chat>:<user>'], umumiy: members[user]; bot (id 1) — admin
+        const st = m.members[`${params.chat_id}:${params.user_id}`] || m.members[params.user_id] || (params.user_id === 1 ? 'administrator' : 'left');
+        return reply({ status: st, user: { id: params.user_id } });
       }
+      if (method === 'getChat') {
+        const at = String(params.chat_id).startsWith('@');
+        return reply({ id: at ? -100999 : Number(params.chat_id), title: 'Chat ' + params.chat_id, type: (m.chatTypes || {})[params.chat_id] || 'channel', username: at ? String(params.chat_id).slice(1) : undefined });
+      }
+      if (method === 'exportChatInviteLink') return reply('https://t.me/+inv' + Math.abs(Number(params.chat_id)));
       if (method === 'sendPoll') { m.seq++; return reply({ message_id: m.seq, poll: { id: 'poll' + m.seq } }); }
       if (/^send(Message|Photo)$/.test(method)) return reply({ message_id: ++m.seq });
       if (method === 'getChatAdministrators') return reply([]);

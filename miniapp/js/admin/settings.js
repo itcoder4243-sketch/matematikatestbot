@@ -47,4 +47,47 @@ export async function renderSettings(el) {
       toast('Saqlandi', 'ok'); renderSettings(el);
     },
   });
+  subscriptionPanel(el, d);
+}
+
+// ---------------------------------------------------------------- majburiy obuna
+// Kino botlardagi kabi: o'quvchi ro'yxatdagi hamma kanal va guruhlarga obuna bo'lmaguncha testlarni ishlay olmaydi.
+function subscriptionPanel(el, d) {
+  const s = d.settings, ro = isSuper() ? '' : 'disabled';
+  const box = document.createElement('div');
+  el.prepend(box);
+  let list = s.required_chats.map((c) => ({ key: String(c.chat_id), title: c.title, type: c.type }));
+  const known = d.groups.filter((g) => g.type !== 'private' && g.bot_status === 'administrator');
+  const draw = () => mount(box, html`<div class="panel" style="margin-top:0"><h3>📢 Majburiy obuna <span class="hint">${list.length ? `${list.length} ta kanal/guruh — yoqilgan` : "o'chiq"}</span></h3>
+    <p class="hint" style="margin-bottom:10px">O'quvchi botga kirganda yoki Mini App'ni ochganda shu kanal va guruhlar ro'yxati «Obuna bo'lish» tugmalari bilan chiqadi.
+      Hammasiga obuna bo'lib, «✅ Tekshirish» tugmasini bosmaguncha testlarni ishlay olmaydi. Hozir foydalanayotganlar ham 30 daqiqa ichida tekshiriladi.
+      <b>Bot har bir kanal va guruhda admin bo'lishi shart</b> — aks holda a'zolikni tekshira olmaydi. Adminlar va ruxsat ro'yxatidagi ustozlar tekshirilmaydi.</p>
+    <div class="tbl-wrap"><table class="tbl"><tbody>${list.length ? list.map((c, i) => html`<tr><td>${c.type === 'channel' ? '📢' : '👥'} <b>${c.title || c.key}</b><br><span class="hint">${c.key}</span></td>
+      <td style="text-align:right">${ro ? '' : html`<button class="a-btn sm ghost" data-act="sub-del" data-i="${i}">🗑</button>`}</td></tr>`) : html`<tr><td class="hint">Ro'yxat bo'sh — majburiy obuna o'chiq.</td></tr>`}</tbody></table></div>
+    ${ro ? '' : html`<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">
+      <select class="input" id="sub-known" style="width:auto;min-width:200px"><option value="">— bot admin bo'lgan chatlar —</option>
+        ${known.filter((g) => !list.some((c) => c.key === String(g.chat_id))).map((g) => html`<option value="${g.chat_id}">${g.type === 'channel' ? '📢' : '👥'} ${g.title || g.chat_id}</option>`)}</select>
+      <input class="input grow" id="sub-key" placeholder="yoki @kanal_nomi / -1001234567890" style="min-width:180px">
+      <button class="a-btn ghost" data-act="sub-add">＋ Qo'shish</button></div>`}
+    <label class="field" style="margin-top:12px"><span>📸 Instagram sahifa (ixtiyoriy)</span><input class="input" id="sub-ig" value="${s.instagram_url || ''}" placeholder="https://instagram.com/akkaunt" ${ro}>
+      <span class="hint">Instagram obunasini hech qaysi bot tekshira olmaydi (Instagram bunga imkon bermaydi) — havola ro'yxatda tugma bo'lib ko'rinadi, lekin tekshirilmaydi.</span></label>
+    ${ro ? '' : html`<div class="row" style="margin-top:10px"><span class="grow"></span><button class="a-btn" data-act="sub-save">💾 Majburiy obunani saqlash</button></div>`}</div>`);
+  draw();
+  actions(box, {
+    'sub-add': () => {
+      const key = $('#sub-known', box).value || $('#sub-key', box).value.trim();
+      if (!key) return toast('Kanalni tanlang yoki @username / ID yozing', 'err');
+      const g = known.find((x) => String(x.chat_id) === key);
+      if (!list.some((c) => c.key === key)) list.push({ key, title: g?.title || key, type: g?.type || (key.startsWith('@') ? 'channel' : '') });
+      draw();
+    },
+    'sub-del': (b) => { list.splice(Number(b.dataset.i), 1); draw(); },
+    'sub-save': async () => {
+      const r = await api('/api/admin/subscription', { method: 'PUT', body: { chats: list.map((c) => c.key), instagram_url: $('#sub-ig', box).value.trim() } });
+      list = r.required_chats.map((c) => ({ key: String(c.chat_id), title: c.title, type: c.type }));
+      s.required_chats = r.required_chats; s.instagram_url = r.instagram_url;
+      toast(r.required_chats.length ? `Saqlandi: ${r.required_chats.length} ta kanal/guruh majburiy` : "Majburiy obuna o'chirildi", 'ok', 4000);
+      draw();
+    },
+  });
 }

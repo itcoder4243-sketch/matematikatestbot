@@ -69,6 +69,7 @@ async function boot() {
   try {
     ctx.me = await ensureLogin(devPrompt);
   } catch (e) {
+    if (e.reason === 'not_subscribed') return subscribeScreen(e);
     const telegramOnly = e.reason === 'telegram_only';
     reportError(`kirish: ${e.status || ''} ${e.reason || ''} ${e.message || e}`);
     mount(ctx.root, html`<div class="splash"><div>${mascot(120, telegramOnly ? 'think' : 'sad')}
@@ -80,6 +81,27 @@ async function boot() {
     return;
   }
   router();
+}
+
+// Majburiy obuna: kanal/guruhlar ro'yxati, har biriga «Obuna bo'lish» tugmasi va «✅ Tekshirish»
+function subscribeScreen(e) {
+  const d = e.data || { chats: [] };
+  const open = (url) => (/^https:\/\/t\.me\//.test(url) && tg?.openTelegramLink ? tg.openTelegramLink(url) : tg?.openLink ? tg.openLink(url) : window.open(url, '_blank'));
+  const icon = (t) => (t === 'channel' ? '📢' : '👥');
+  mount(ctx.root, html`<div class="splash"><div style="max-width:420px;width:100%">${mascot(110, 'think')}
+    <h2 style="margin-top:10px">Bir qadam qoldi! 🚀</h2>
+    <p class="muted" style="margin:6px 0 14px">Testlarni ishlash uchun quyidagi ${d.chats.length > 1 ? 'kanal va guruhlarga' : 'kanalga'} obuna bo'ling, so'ng «✅ Tekshirish» tugmasini bosing.</p>
+    <div class="stack" style="gap:10px">
+      ${d.chats.map((c) => html`<button class="btn block ghost" data-url="${c.url}" style="justify-content:space-between;text-align:left;gap:10px"><span>${icon(c.type)} ${c.title}</span><span style="white-space:nowrap;font-size:13px">➕ Obuna</span></button>`)}
+      ${d.instagram ? html`<button class="btn block ghost" data-url="${d.instagram}" style="justify-content:space-between;text-align:left;gap:10px"><span>📸 Instagram sahifamiz</span><span style="white-space:nowrap;font-size:13px">➕ Kuzatish</span></button>` : ''}
+      <button class="btn block" id="sub-check" style="margin-top:6px">✅ Tekshirish</button>
+    </div></div></div>`);
+  ctx.root.querySelectorAll('[data-url]').forEach((b) => { b.onclick = () => open(b.dataset.url); });
+  $('#sub-check', ctx.root).onclick = async (ev) => {
+    ev.target.disabled = true;
+    ev.target.textContent = 'Tekshirilmoqda…';
+    await boot();
+  };
 }
 
 initTelegram('#2f5bea', '#eef4ff');

@@ -9,6 +9,7 @@ const { verifyInitData } = require('../auth/telegram');
 const sessions = require('../auth/sessions');
 const settings = require('../services/settings');
 const access = require('../services/access');
+const subscription = require('../services/subscription');
 const admins = require('../services/admins');
 const notifications = require('../services/notifications');
 const { limited, LIMITS, recordFail, assertNotBlocked, clearFails } = require('../middleware/ratelimit');
@@ -35,12 +36,23 @@ async function admit(user, isNew) {
   if (admins.roleOf(user.tg_id)) return;
   if (settings.get('maintenance')) throw new HttpError(503, "Platformada texnik ishlar olib borilmoqda. Birozdan so'ng qayting!");
   const m = await access.membership(user.tg_id, { fresh: true });
-  if (m === 'yes') { run('UPDATE users SET tg_checked_at=? WHERE id=?', now(), user.id); return; }
   if (m === 'no') throw new HttpError(403, "Siz yopiq guruh a'zosi emassiz. Kirish uchun ustozingizdan guruhga qo'shishni so'rang.");
   if (m === 'no_group') throw new HttpError(403, 'Platforma hali sozlanmoqda. Ustozingiz tez orada kirishni ochadi.');
   // Telegram vaqtincha javob bermadi: yaqinda a'zoligi tasdiqlangan bo'lsa — asossiz bloklamaymiz
-  if (!isNew && user.tg_checked_at && now() - user.tg_checked_at < RECENT_MEMBER_MS) return;
-  throw new HttpError(503, "Telegram bilan aloqa vaqtincha yo'q. Birozdan so'ng qayta urinib ko'ring.");
+  if (m !== 'yes' && !(!isNew && user.tg_checked_at && now() - user.tg_checked_at < RECENT_MEMBER_MS)) {
+    throw new HttpError(503, "Telegram bilan aloqa vaqtincha yo'q. Birozdan so'ng qayta urinib ko'ring.");
+  }
+  await requireSubscription(user);
+  if (m === 'yes') run('UPDATE users SET tg_checked_at=? WHERE id=?', now(), user.id);
+}
+
+// Majburiy obuna: admin belgilagan kanal va guruhlarning hammasiga a'zo bo'lishi kerak
+async function requireSubscription(user) {
+  if (access.isPrivileged(user.tg_id)) return;
+  const s = await subscription.check(user.tg_id, { fresh: true });
+  if (s.ok) return;
+  throw Object.assign(new HttpError(403, "Testlarni ishlash uchun quyidagi kanal va guruhlarga obuna bo'ling, so'ng «✅ Tekshirish» tugmasini bosing."),
+    { reason: 'not_subscribed', data: subscription.payload(s.missing) });
 }
 
 function loginResponse(user, ip) {

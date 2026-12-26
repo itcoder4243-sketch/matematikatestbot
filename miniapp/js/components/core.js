@@ -97,7 +97,7 @@ const RETRY_MS = [800, 1500, 3000, 5000, 8000, 10000];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let relogin = null; // 401 bo'lsa initData bilan qayta kirish (bir vaqtda bitta)
 
-export class ApiError extends Error { constructor(msg, status, reason) { super(msg); this.status = status; this.reason = reason; } }
+export class ApiError extends Error { constructor(msg, status, reason, data) { super(msg); this.status = status; this.reason = reason; this.data = data; } }
 
 export async function api(path, { method, body, retry = true } = {}) {
   const m = method || (body !== undefined ? 'POST' : 'GET');
@@ -126,7 +126,7 @@ export async function api(path, { method, body, retry = true } = {}) {
       relogin = relogin || loginWithTelegram().finally(() => { relogin = null; });
       try { await relogin; continue; } catch { /* pastda xato */ }
     }
-    if (!r.ok) throw new ApiError(data?.error || `Xatolik (${r.status})`, r.status, data?.reason);
+    if (!r.ok) throw new ApiError(data?.error || `Xatolik (${r.status})`, r.status, data?.reason, data?.data);
     return data;
   }
 }

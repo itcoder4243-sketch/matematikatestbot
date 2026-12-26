@@ -6,6 +6,8 @@ const DEFAULTS = {
   open_access: false,          // true — Telegram akkaunti bo'lgan har kim kiradi
   group_id: null,              // yopiq guruh (open_access o'chiq bo'lganda)
   allow_tg_ids: [],            // guruhsiz ham kira oladigan ustozlar
+  required_chats: [],          // majburiy obuna: [{ chat_id, title, type, url }] — hammasiga a'zo bo'lgan o'quvchi kiradi
+  instagram_url: '',           // majburiy obuna ro'yxatida ko'rsatiladigan Instagram (tekshirib bo'lmaydi)
   practice_count: 10,          // mavzu bo'yicha mashq: savollar soni
   practice_sec_per_q: 90,      // mavzu bo'yicha mashq: har savolga vaqt
   daily_xp: 15,                // kun savoliga to'g'ri javob uchun XP

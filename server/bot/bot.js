@@ -9,6 +9,8 @@ const config = require('../config');
 const { tg } = require('./telegram-api');
 const { run, get } = require('../database/db');
 const quiz = require('./quiz');
+const subscription = require('../services/subscription');
+const access = require('../services/access');
 
 const START_TEXT = `🧮 MATEMATIKA OLAMIGA XUSH KELIBSIZ!
 
@@ -55,8 +57,33 @@ function rememberChat(chat, botStatus) {
   chat.id, String(chat.title || '').slice(0, 200), chat.type, botStatus || null, Date.now());
 }
 
+// ---------------------------------------------------------------- majburiy obuna
+const SUB_TEXT = "🔔 Testlarni ishlash uchun avval quyidagi kanal va guruhlarga obuna bo'ling.\n\nObuna bo'lgach, «✅ Tekshirish» tugmasini bosing 👇";
+function subKeyboard(missing) {
+  const rows = missing.map((c) => [{ text: `${c.type === 'channel' ? '📢' : '👥'} ${c.title}`, url: c.url }]);
+  if (subscription.instagram()) rows.push([{ text: '📸 Instagram sahifamiz', url: subscription.instagram() }]);
+  rows.push([{ text: '✅ Tekshirish', callback_data: 'sub:check' }]);
+  return { inline_keyboard: rows };
+}
+const startKeyboard = (isAdmin) => ({ inline_keyboard: [[{ text: '🚀 MATEMATIKANI BOSHLASH', web_app: { url: miniUrl('/') } }],
+  ...(isAdmin ? [[{ text: '⚙️ ADMIN PANEL', web_app: { url: miniUrl('/admin') } }]] : [])] });
+
+// «✅ Tekshirish»: hammasiga obuna bo'lsa — Mini App tugmasi ochiladi, bo'lmasa qaysilari qolgani aytiladi
+async function onSubCheck(c) {
+  const answer = (text, alert) => tg('answerCallbackQuery', { callback_query_id: c.id, text, show_alert: !!alert }).catch(() => {});
+  const s = await subscription.check(c.from.id, { fresh: true });
+  const where = { chat_id: c.message.chat.id, message_id: c.message.message_id };
+  if (!s.ok) {
+    await tg('editMessageReplyMarkup', { ...where, reply_markup: subKeyboard(s.missing) }).catch(() => {});
+    return answer(`❌ Hali obuna bo'lmadingiz: ${s.missing.map((x) => x.title).join(', ')}`, true);
+  }
+  await tg('editMessageText', { ...where, text: `✅ Rahmat! Obuna tasdiqlandi.\n\n${START_TEXT}`, reply_markup: startKeyboard(!!get('SELECT 1 FROM admins WHERE tg_id=?', c.from.id)) }).catch(() => {});
+  return answer('✅ Obuna tasdiqlandi!');
+}
+
 async function onUpdate(u) {
   if (u.my_chat_member) rememberChat(u.my_chat_member.chat, u.my_chat_member.new_chat_member?.status);
+  if (u.callback_query?.data === 'sub:check' && u.callback_query.message) return onSubCheck(u.callback_query);
   if (u.callback_query) return quiz.onCallback(u.callback_query);
   const m = u.message || u.channel_post;
   if (!m) return;
@@ -73,6 +100,10 @@ async function onUpdate(u) {
   if (!httpsApp()) {
     await tg('sendMessage', { chat_id: m.chat.id, text: START_TEXT + '\n\n⚙️ Platforma hali sozlanmoqda. Tez orada ochiladi!' });
     return;
+  }
+  if (!isAdmin && !access.isPrivileged(m.from?.id)) {
+    const s = await subscription.check(m.from.id, { fresh: true });
+    if (!s.ok) { await tg('sendMessage', { chat_id: m.chat.id, text: SUB_TEXT, reply_markup: subKeyboard(s.missing) }); return; }
   }
   const kb = [];
   if (!isAdminCmd || !isAdmin) kb.push([{ text: '🚀 MATEMATIKANI BOSHLASH', web_app: { url: miniUrl('/') } }]);

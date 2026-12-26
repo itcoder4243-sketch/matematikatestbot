@@ -101,7 +101,7 @@ async function startApp({ port = config.port, startBot = true } = {}) {
       res.end(req.method === 'HEAD' ? undefined : out);
     } catch (e) {
       if (!(e instanceof HttpError)) console.error(new Date().toISOString(), req.method, url.pathname, e);
-      if (!res.headersSent) send(res, e.code || 500, { error: e instanceof HttpError ? e.message : 'Server xatosi. Birozdan so\'ng urinib ko\'ring.', reason: e.reason });
+      if (!res.headersSent) send(res, e.code || 500, { error: e instanceof HttpError ? e.message : 'Server xatosi. Birozdan so\'ng urinib ko\'ring.', reason: e.reason, data: e.data });
     }
   });
   server.headersTimeout = 15e3;

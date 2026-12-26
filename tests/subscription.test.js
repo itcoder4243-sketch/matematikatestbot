@@ -1,0 +1,90 @@
+// Majburiy obuna: ro'yxatdagi hamma kanal va guruhlarga a'zo bo'lmagan o'quvchi kira olmaydi (Mini App va bot),
+// «✅ Tekshirish» faqat haqiqatan obuna bo'lganda o'tkazadi.
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { startServer, adminKit, SUPER } = require('./helpers');
+
+let ctx, A;
+test.before(async () => {
+  ctx = await startServer();
+  A = adminKit(ctx, await ctx.login(SUPER));
+  await A.call('PUT', '/api/admin/settings', { open_access: true });
+});
+test.after(async () => { await ctx?.stop(); });
+
+const CH = -100111, GR = -100222;
+const until = async (fn, ms = 6000) => { for (let i = 0; i < ms / 50; i++) { const v = fn(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); } throw new Error('kutilgan holat bo\'lmadi'); };
+const calls = (method) => ctx.tg.calls.filter((c) => c.method === method);
+let upd = 3000;
+const push = (u) => ctx.tg.updates.push({ update_id: ++upd, ...u });
+const tgLogin = (id) => ctx.req('POST', '/api/tg-login', { body: { initData: ctx.initData({ id }) }, ip: '10.4.' + (id % 250) + '.1' });
+
+test("admin kanallarni majburiy qiladi: bot admin bo'lishi shart, havola olinadi; Instagram havolasi tekshiriladi", async () => {
+  ctx.tg.chatTypes = { [GR]: 'supergroup' };
+  const r = await A.call('PUT', '/api/admin/subscription', { chats: [String(CH), String(GR), '@matem_kanal'], instagram_url: 'https://instagram.com/matem_uz' });
+  assert.equal(r.required_chats.length, 3);
+  assert.equal(r.required_chats[0].url, 'https://t.me/+inv100111', 'yopiq kanal — taklif havolasi');
+  assert.equal(r.required_chats[2].url, 'https://t.me/matem_kanal', 'ochiq kanal — @username havolasi');
+  assert.equal(r.required_chats[1].type, 'supergroup');
+
+  ctx.tg.members['-100333:1'] = 'member'; // bot oddiy a'zo — tekshira olmaydi
+  const bad = await ctx.req('PUT', '/api/admin/subscription', { token: await ctx.login(SUPER), body: { chats: ['-100333'] }, ip: '10.9.9.9' });
+  assert.equal(bad.status, 400);
+  assert.match(bad.data.error, /admin emas/);
+  const ig = await ctx.req('PUT', '/api/admin/subscription', { token: await ctx.login(SUPER), body: { chats: [], instagram_url: 'https://evil.example/x' }, ip: '10.9.9.9' });
+  assert.equal(ig.status, 400);
+
+  // sinov uchun ikkita kanal qoldiramiz
+  await A.call('PUT', '/api/admin/subscription', { chats: [String(CH), String(GR)], instagram_url: 'https://instagram.com/matem_uz' });
+});
+
+test("Mini App: obuna bo'lmagan o'quvchiga qolgan kanallar ro'yxati qaytadi; hammasiga obuna bo'lgach kiradi", async () => {
+  const id = 6101;
+  let r = await tgLogin(id);
+  assert.equal(r.status, 403);
+  assert.equal(r.data.reason, 'not_subscribed');
+  assert.deepEqual(r.data.data.chats.map((c) => c.chat_id), [CH, GR]);
+  assert.equal(r.data.data.instagram, 'https://instagram.com/matem_uz');
+
+  ctx.tg.members[`${CH}:${id}`] = 'member';
+  r = await tgLogin(id);
+  assert.equal(r.status, 403);
+  assert.deepEqual(r.data.data.chats.map((c) => c.chat_id), [GR], 'faqat qolgan guruh');
+
+  ctx.tg.members[`${GR}:${id}`] = 'administrator';
+  r = await tgLogin(id);
+  assert.equal(r.status, 200, 'hammasiga obuna — kiradi');
+
+  // admin obunasiz ham kiradi
+  assert.equal((await tgLogin(SUPER)).status, 200);
+});
+
+test("bot: /start da kanallar va «Tekshirish» tugmasi; obunasiz bosilsa — ogohlantirish, obunadan keyin — Mini App tugmasi", async () => {
+  const id = 6202;
+  push({ message: { message_id: 1, chat: { id, type: 'private' }, from: { id, first_name: 'Ali' }, text: '/start' } });
+  const m = await until(() => calls('sendMessage').find((c) => c.params.chat_id === id));
+  assert.match(m.params.text, /obuna bo'ling/);
+  const kb = m.params.reply_markup.inline_keyboard.flat();
+  assert.deepEqual(kb.filter((b) => b.url).map((b) => b.url), ['https://t.me/+inv100111', 'https://t.me/+inv100222', 'https://instagram.com/matem_uz']);
+  const check = kb.find((b) => b.callback_data === 'sub:check');
+  assert.ok(check);
+  assert.ok(!kb.some((b) => b.web_app), "Mini App tugmasi obunasiz ko'rinmaydi");
+
+  const cb = (cid) => push({ callback_query: { id: cid, from: { id, first_name: 'Ali' }, data: 'sub:check', message: { message_id: 77, chat: { id, type: 'private' } } } });
+  cb('s1');
+  const warn = await until(() => calls('answerCallbackQuery').find((c) => c.params.callback_query_id === 's1'));
+  assert.equal(warn.params.show_alert, true);
+  assert.match(warn.params.text, /Hali obuna bo'lmadingiz/);
+
+  ctx.tg.members[`${CH}:${id}`] = 'member';
+  ctx.tg.members[`${GR}:${id}`] = 'member';
+  cb('s2');
+  const ok = await until(() => calls('editMessageText').find((c) => c.params.chat_id === id && /Obuna tasdiqlandi/.test(c.params.text)));
+  assert.ok(ok.params.reply_markup.inline_keyboard.flat().some((b) => b.web_app), 'Mini App tugmasi chiqdi');
+});
+
+test("majburiy obuna o'chirilsa — hamma yana kira oladi", async () => {
+  await A.call('PUT', '/api/admin/subscription', { chats: [], instagram_url: '' });
+  assert.equal((await tgLogin(6303)).status, 200);
+});
