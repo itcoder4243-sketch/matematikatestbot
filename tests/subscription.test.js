@@ -84,6 +84,44 @@ test("bot: /start da kanallar va «Tekshirish» tugmasi; obunasiz bosilsa — og
   assert.ok(ok.params.reply_markup.inline_keyboard.flat().some((b) => b.web_app), 'Mini App tugmasi chiqdi');
 });
 
+test("kirib turgan o'quvchi: kanaldan chiqsa test boshlanmaydi; admin yangi kanal qo'shsa — darhol obuna so'raladi", async () => {
+  const id = 6404, ip = '10.4.44.1';
+  ctx.tg.members[`${CH}:${id}`] = 'member';
+  ctx.tg.members[`${GR}:${id}`] = 'member';
+  const login = await tgLogin(id);
+  assert.equal(login.status, 200);
+  const token = login.data.token;
+  const call = (method, path, body) => ctx.req(method, path, { token, body, ip });
+  assert.equal((await call('POST', '/api/me/grade', { grade: 3 })).status, 200);
+
+  // obuna joyida — mashq boshlanadi
+  // sinov bazasida savol yo'q — muhimi, obuna to'sig'idan o'tadi (403 not_subscribed emas)
+  const passes = async () => { const r = await call('POST', '/api/practice/quick', {}); return r.status !== 403 && r.data?.reason !== 'not_subscribed'; };
+  assert.ok(await passes());
+
+  // guruhdan chiqib ketdi: 30 daqiqa kutilmaydi, «Boshlash» bosilganda qolgan guruh so'raladi
+  ctx.tg.members[`${GR}:${id}`] = 'left';
+  for (const path of ['/api/practice/quick', '/api/practice/mistakes', '/api/daily/answer']) {
+    const r = await call('POST', path, { answer: 1 });
+    assert.equal(r.status, 403, path);
+    assert.equal(r.data.reason, 'not_subscribed', path);
+    assert.deepEqual(r.data.data.chats.map((c) => c.chat_id), [GR], path);
+  }
+  ctx.tg.members[`${GR}:${id}`] = 'member';
+  assert.ok(await passes(), "qayta obuna bo'lgach — boshlanadi");
+
+  // admin yangi kanal qo'shdi: kirib turgan o'quvchi keyingi so'rovdayoq to'xtatiladi (botni qayta /start qilmasa ham)
+  const NEW = -100555;
+  await A.call('PUT', '/api/admin/subscription', { chats: [String(CH), String(GR), String(NEW)], instagram_url: 'https://instagram.com/matem_uz' });
+  const r = await call('GET', '/api/dashboard');
+  assert.equal(r.status, 401);
+  assert.equal(r.data.reason, 'not_subscribed');
+  assert.deepEqual(r.data.data.chats.map((c) => c.chat_id), [NEW], 'faqat yangi kanal');
+
+  ctx.tg.members[`${NEW}:${id}`] = 'member';
+  assert.equal((await tgLogin(id)).status, 200, "yangi kanalga ham obuna bo'lgach — kiradi");
+});
+
 test("majburiy obuna o'chirilsa — hamma yana kira oladi", async () => {
   await A.call('PUT', '/api/admin/subscription', { chats: [], instagram_url: '' });
   assert.equal((await tgLogin(6303)).status, 200);

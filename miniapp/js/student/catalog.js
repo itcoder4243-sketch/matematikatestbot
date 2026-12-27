@@ -2,17 +2,10 @@
 import { html, mount, api, confirmBox, toast, haptic } from '../components/core.js';
 import { mascot, icon } from '../components/art.js';
 import { ctx, go, topbar } from './ctx.js';
+import { startAttempt as start } from './subscribe.js';
 
 const stars = (n) => html`<span class="stars">${[0, 1, 2].map((i) => (i < (n || 0) ? html`<i>★</i>` : '★'))}</span>`;
 const DIFF = { 1: ['Oson', 'green'], 2: ["O'rta", 'yellow'], 3: ['Qiyin', 'red'] };
-
-async function start(url, label) {
-  try {
-    haptic('medium');
-    const r = await api(url, { body: {} });
-    go(`/run/${r.attempt_id}`);
-  } catch (e) { toast(e.message, 'err', 4000); }
-}
 
 export async function renderTests() {
   const [tests, dash] = await Promise.all([api('/api/tests'), api('/api/dashboard')]);

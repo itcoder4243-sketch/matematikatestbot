@@ -3,6 +3,7 @@ import { html, mount, api, fmtDur, toast } from '../components/core.js';
 import { mascot } from '../components/art.js';
 import { reviewCard } from '../components/question.js';
 import { ctx, go, topbar } from '../student/ctx.js';
+import { startAttempt } from '../student/subscribe.js';
 
 const MARK_TXT = { 5: "A'lo", 4: 'Yaxshi', 3: 'Qoniqarli', 2: 'Harakat qiling' };
 
@@ -51,12 +52,7 @@ export async function renderResult(id) {
   }, 120));
   const again = document.getElementById('again');
   if (again) {
-    again.onclick = async () => {
-      try {
-        const x = await api(r.test_id ? `/api/tests/${r.test_id}/start` : `/api/topics/${r.topic_id}/start`, { body: {} });
-        go(`/run/${x.attempt_id}`);
-      } catch (e) { toast(e.message, 'err'); }
-    };
+    again.onclick = () => startAttempt(r.test_id ? `/api/tests/${r.test_id}/start` : `/api/topics/${r.topic_id}/start`);
   }
   if (fresh && r.percent >= 70) confetti(r.percent >= 90 ? 160 : 90);
 }

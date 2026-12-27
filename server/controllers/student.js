@@ -12,6 +12,7 @@ const daily = require('../services/daily');
 const leaderboard = require('../services/leaderboard');
 const notifications = require('../services/notifications');
 const settings = require('../services/settings');
+const subscription = require('../services/subscription');
 
 function me(user, role) {
   const u = get('SELECT * FROM users WHERE id=?', user.id);
@@ -52,11 +53,13 @@ route('GET', '/api/dashboard', ({ user, role }) => {
 });
 
 route('GET', '/api/tests', ({ user }) => A.testsFor(user));
-route('POST', '/api/tests/:id/start', ({ user, params }) => ({ attempt_id: A.startTest(user, V.id(params.id)) }), { body: 100 });
+// Test yoki mashq boshlanishidan oldin majburiy obuna har safar yangidan tekshiriladi
+const subscribed = (fn) => async (ctx) => { await subscription.requireFor(ctx.user); return fn(ctx); };
+route('POST', '/api/tests/:id/start', subscribed(({ user, params }) => ({ attempt_id: A.startTest(user, V.id(params.id)) })), { body: 100 });
 route('GET', '/api/topics', ({ user }) => A.topicsFor(user));
-route('POST', '/api/topics/:id/start', ({ user, params }) => ({ attempt_id: A.startTopic(user, V.id(params.id)) }), { body: 100 });
-route('POST', '/api/practice/quick', ({ user }) => ({ attempt_id: A.startQuick(user) }), { body: 100 });
-route('POST', '/api/practice/mistakes', ({ user }) => ({ attempt_id: A.startMistakes(user) }), { body: 100 });
+route('POST', '/api/topics/:id/start', subscribed(({ user, params }) => ({ attempt_id: A.startTopic(user, V.id(params.id)) })), { body: 100 });
+route('POST', '/api/practice/quick', subscribed(({ user }) => ({ attempt_id: A.startQuick(user) })), { body: 100 });
+route('POST', '/api/practice/mistakes', subscribed(({ user }) => ({ attempt_id: A.startMistakes(user) })), { body: 100 });
 
 route('GET', '/api/attempts/:id', ({ user, params }) => A.state(user, V.id(params.id)));
 route('PUT', '/api/attempts/:id/answers/:pos', ({ user, params, body }) => A.save(user, V.id(params.id), V.int(params.pos, { min: 0, max: 200 }), body.answer));
@@ -82,7 +85,7 @@ route('GET', '/api/leaderboard', ({ user, query }) => {
 });
 
 route('GET', '/api/daily', ({ user }) => daily.today(user));
-route('POST', '/api/daily/answer', ({ user, body }) => daily.answer(user, body.answer));
+route('POST', '/api/daily/answer', subscribed(({ user, body }) => daily.answer(user, body.answer)));
 
 route('GET', '/api/notifications', ({ user }) => notifications.listFor(user));
 route('POST', '/api/notifications/read', ({ user }) => { notifications.markRead(user); return { ok: true }; }, { auth: 'session', body: 100 });

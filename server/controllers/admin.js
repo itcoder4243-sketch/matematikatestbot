@@ -488,7 +488,7 @@ route('PUT', '/api/admin/subscription', async (ctx) => {
   const ig = String(ctx.body.instagram_url || '').trim();
   if (ig && !/^https:\/\/(www\.)?instagram\.com\/[A-Za-z0-9_.]{1,60}\/?(\?[^\s]*)?$/.test(ig)) bad("Instagram havolasi https://instagram.com/akkaunt ko'rinishida bo'lsin");
   const s = settings.update({ required_chats: chats, instagram_url: ig });
-  subscription.clearCache();
+  subscription.markChanged();
   L(ctx, 'subscription.update', null, { chats: chats.map((c) => c.chat_id), instagram: !!ig });
   return { required_chats: s.required_chats, instagram_url: s.instagram_url };
 }, SUPER);

@@ -4,7 +4,9 @@
 // Instagram obunasini tekshirishning imkoni yo'q (Instagram buning uchun API bermaydi) — havola faqat ko'rsatiladi.
 'use strict';
 const settings = require('./settings');
+const access = require('./access');
 const { tg } = require('../bot/telegram-api');
+const { HttpError } = require('../utils/http');
 const { now } = require('../utils/time');
 
 const CACHE_MS = 5 * 60e3;
@@ -44,4 +46,19 @@ const payload = (missing) => ({ chats: missing.map(({ chat_id, title, url, type 
 
 const clearCache = (tgId) => (tgId ? cache.delete(tgId) : cache.clear());
 
-module.exports = { check, payload, required, instagram, clearCache };
+// Kirishda va har bir test/mashq boshlanishida: ro'yxatdagi hammasiga a'zo bo'lmasa — 403 va qolgan kanallar.
+// Har safar Telegram'dan yangidan so'raladi: o'quvchi kanaldan chiqib ketsa ham, admin yangi kanal qo'shsa ham darhol ushlanadi.
+async function requireFor(user) {
+  if (!required().length || access.isPrivileged(user.tg_id)) return;
+  const s = await check(user.tg_id, { fresh: true });
+  if (s.ok) return;
+  throw Object.assign(new HttpError(403, "Testlarni ishlash uchun quyidagi kanal va guruhlarga obuna bo'ling, so'ng «✅ Tekshirish» tugmasini bosing."),
+    { reason: 'not_subscribed', data: payload(s.missing) });
+}
+
+// Admin ro'yxatni o'zgartirgan vaqt: kirib turgan sessiyalar 30 daqiqani kutmay, keyingi so'rovdayoq qayta tekshiriladi
+let changed = null;
+const changedAt = () => (changed ??= settings.getKey('sub_changed_at', 0));
+function markChanged() { changed = now(); settings.setKey('sub_changed_at', changed); clearCache(); }
+
+module.exports = { check, requireFor, payload, required, instagram, clearCache, changedAt, markChanged };

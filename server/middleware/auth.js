@@ -31,7 +31,8 @@ async function authenticate(req, level) {
     // Telegram vaqtincha javob bermasa — bloklanmaydi.
     const needGroup = !settings.get('open_access') && settings.get('group_id');
     const needSub = subscription.required().length > 0 && !access.isPrivileged(user.tg_id);
-    if ((needGroup || needSub) && now() - (user.tg_checked_at || 0) > access.RECHECK_MS) {
+    const stale = now() - (user.tg_checked_at || 0) > access.RECHECK_MS || (needSub && (user.tg_checked_at || 0) < subscription.changedAt());
+    if ((needGroup || needSub) && stale) {
       let ok = true;
       if (needGroup) {
         const m = await access.membership(user.tg_id);

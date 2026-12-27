@@ -42,17 +42,9 @@ async function admit(user, isNew) {
   if (m !== 'yes' && !(!isNew && user.tg_checked_at && now() - user.tg_checked_at < RECENT_MEMBER_MS)) {
     throw new HttpError(503, "Telegram bilan aloqa vaqtincha yo'q. Birozdan so'ng qayta urinib ko'ring.");
   }
-  await requireSubscription(user);
+  // Majburiy obuna: admin belgilagan kanal va guruhlarning hammasiga a'zo bo'lishi kerak
+  await subscription.requireFor(user);
   if (m === 'yes') run('UPDATE users SET tg_checked_at=? WHERE id=?', now(), user.id);
-}
-
-// Majburiy obuna: admin belgilagan kanal va guruhlarning hammasiga a'zo bo'lishi kerak
-async function requireSubscription(user) {
-  if (access.isPrivileged(user.tg_id)) return;
-  const s = await subscription.check(user.tg_id, { fresh: true });
-  if (s.ok) return;
-  throw Object.assign(new HttpError(403, "Testlarni ishlash uchun quyidagi kanal va guruhlarga obuna bo'ling, so'ng «✅ Tekshirish» tugmasini bosing."),
-    { reason: 'not_subscribed', data: subscription.payload(s.missing) });
 }
 
 function loginResponse(user, ip) {

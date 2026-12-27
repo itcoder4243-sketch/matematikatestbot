@@ -2,7 +2,8 @@
 import { html, mount, api, toast, haptic, $ } from '../components/core.js';
 import { mascot } from '../components/art.js';
 import { renderQuestion, reviewBody, explanationBlock } from '../components/question.js';
-import { ctx, topbar } from './ctx.js';
+import { ctx, go, topbar } from './ctx.js';
+import { subscribeScreen } from './subscribe.js';
 
 export async function renderDaily() {
   const d = await api('/api/daily');
@@ -40,6 +41,9 @@ export async function renderDaily() {
       haptic(r.is_correct ? 'success' : 'error');
       toast(r.is_correct ? `🎉 To'g'ri! +${r.xp} XP` : `Bu safar chiqmadi, lekin urinish uchun +${r.xp} XP 💪`, r.is_correct ? 'ok' : '');
       renderDaily();
-    } catch (e) { toast(e.message, 'err'); $('#send').disabled = false; }
+    } catch (e) {
+      if (e.reason === 'not_subscribed') return subscribeScreen(e, renderDaily, { back: () => go('/') });
+      toast(e.message, 'err'); $('#send').disabled = false;
+    }
   };
 }
