@@ -61,6 +61,7 @@ if (require.main === module) {
   require('./3-sinf-17-20-testlar');
   require('./3-sinf-21-25-testlar');
   require('./3-sinf-26-30-testlar');
+  require('./1-sinf-mavzular');
   require('./2-sinf-mavzular');
   require('./4-sinf-mavzular');
   for (const [name, s] of Object.entries(SOURCES)) fs.writeFileSync(path.join(out, name + '.svg'), s);

@@ -18,7 +18,7 @@ db.open();
 const bank = require('../../server/services/questionbank');
 const audit = require('../../server/services/audit');
 // Har bir manba: { GRADE, MINUTES, TESTS: { kalit: nomi }, rows() }. Yangi sinf qo'shilsa — shu ro'yxatga.
-const SOURCES = [require('./2-sinf-mavzular'), require('./4-sinf-mavzular')];
+const SOURCES = [require('./1-sinf-mavzular'), require('./2-sinf-mavzular'), require('./4-sinf-mavzular'), require('./4-sinf-prezident')];
 const actor = { tg_id: admin };
 const testId = (grade, title) => db.get('SELECT id FROM tests WHERE grade=? AND lower(title)=lower(?)', grade, title)?.id;
 const attached = (id) => db.get('SELECT COUNT(*) n FROM test_questions WHERE test_id=?', id).n;

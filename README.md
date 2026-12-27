@@ -167,20 +167,28 @@ Platforma yangi o'rnatilganda guruh tanlanmagan bo'ladi: o'quvchilar «Platforma
 Savolni istalgan vaqtda tahrirlash, faolsizlantirish yoki o'chirish mumkin. O'chirilgan savol bo'yicha o'quvchilarning eski natijalari tahlili saqlanib qoladi.
 Agar testga «savollar soni»dan ko'p savol biriktirilsa, har bir o'quvchiga ulardan tasodifiy tanlanadi.
 
-### Tayyor 3-sinf testlari (1–6-testlar, 150 ta savol)
+### Tayyor testlar
 
-Darslik bo'yicha 6 ta test: 1–3-testlar (`3-sinf-01-03-testlar.js`), 4-test (`3-sinf-04-test.js`) va 5–6-testlar
-(`3-sinf-05-06-testlar.js`, darslikdagi turlardan ~15% qiyinroq); rasmlar `database/imports/rasmlar/` (PNG — Telegram quizida ham ko'rinadi).
-Chizmalarning manbasi SVG: `node database/imports/pic.js <papka>` ularni chiqaradi, so'ng PNG ga aylantiriladi.
-Barcha savollar ochiq javobli: javob yoziladi, kataklar to'ldiriladi, juftliklar moslanadi yoki belgi qo'yiladi.
-Bir buyruq bilan yuklanadi, tasdiqlanadi va 1–4-sinflarga ochiladi (qayta ishga tushirilsa ikki marta yuklanmaydi):
+Har bir sinfning o'z testlari bor va ular faqat o'sha sinfga ochiladi:
+
+| Sinf | Testlar | Fayl |
+|---|---|---|
+| 1-sinf | 7 ta mavzu testi (84 savol) | `1-sinf-mavzular.js` |
+| 2-sinf | 7 ta mavzu testi (84 savol) | `2-sinf-mavzular.js` |
+| 3-sinf | darslik bo'yicha 1–30-testlar (darslikdagi turlardan ~15% qiyinroq) | `3-sinf-*.js` |
+| 4-sinf | 8 ta mavzu testi (96 savol) va Prezident maktabiga tayyorgarlik — 3 ta variant (60 savol) | `4-sinf-mavzular.js`, `4-sinf-prezident.js` |
+
+Rasmlar `database/imports/rasmlar/` (PNG — Telegram quizida ham ko'rinadi). Chizmalarning manbasi SVG:
+`node database/imports/pic.js <papka>` ularni chiqaradi, so'ng PNG ga aylantiriladi. Barcha savollar ochiq javobli.
+Yuklash (qayta ishga tushirilsa ikki marta yuklanmaydi, savollar admin nomidan tasdiqlanadi):
 
 ```bash
-node database/imports/yukla-3-sinf.js               # barcha sinflarga
-node database/imports/yukla-3-sinf.js --grades 3    # faqat 3-sinfga
+node database/imports/yukla-3-sinf.js                    # 3-sinf testlari, faqat 3-sinfga
+node database/imports/yukla-3-sinf.js --grades 1,2,3,4   # 3-sinf testlari barcha sinflarga
+node database/imports/yukla-mavzular.js                  # 1-, 2-, 4-sinf testlari
 ```
 
-Railway'da: `railway ssh -- node database/imports/yukla-3-sinf.js`. `SUPERADMIN_TG_IDS` sozlangan bo'lishi shart.
+Railway'da: `railway ssh -- node - < skript.js` orqali. `SUPERADMIN_TG_IDS` sozlangan bo'lishi shart.
 
 ## Excel/CSV import formati
 

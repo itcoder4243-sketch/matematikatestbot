@@ -1,6 +1,6 @@
 // 3-sinf 1–8-testlarni platformaga yuklash (bir martalik buyruq, qayta ishga tushirish xavfsiz).
-//   node database/imports/yukla-3-sinf.js            — barcha sinflarga (1–4) ochadi
-//   node database/imports/yukla-3-sinf.js --grades 3 — faqat 3-sinfga
+//   node database/imports/yukla-3-sinf.js                  — faqat 3-sinfga ochadi (har bir sinfning o'z testlari bor)
+//   node database/imports/yukla-3-sinf.js --grades 1,2,3,4 — barcha sinflarga
 // Savollar admin bergan materialdan (PDF testlar) olingan; tasdiqlovchi sifatida SUPERADMIN_TG_IDS dagi
 // birinchi admin yoziladi. Superadmin sozlanmagan bo'lsa, hech narsa qilinmaydi.
 'use strict';
@@ -9,7 +9,7 @@ const db = require('../../server/database/db');
 const { toXlsx } = require('../../server/utils/sheets');
 const { now } = require('../../server/utils/time');
 
-const argGrades = process.argv.includes('--grades') ? process.argv[process.argv.indexOf('--grades') + 1] : '1,2,3,4';
+const argGrades = process.argv.includes('--grades') ? process.argv[process.argv.indexOf('--grades') + 1] : '3';
 const grades = [...new Set(String(argGrades).split(',').map(Number).filter((g) => g >= 1 && g <= 4).concat(3))].sort();
 const openGrades = grades.length > 1 ? grades.join(',') : null;
 
