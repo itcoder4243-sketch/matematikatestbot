@@ -14,6 +14,9 @@ const cache = new Map(); // tgId → { missing: [chat_id], t }
 
 const required = () => settings.get('required_chats') || [];
 const instagram = () => settings.get('instagram_url') || '';
+// Tugmadagi yozuv: admin bergan nom, bo'lmasa kanalning Telegram'dagi nomi
+const name = (c) => c.label || c.title;
+const igLabel = () => settings.get('instagram_label') || 'Instagram sahifamiz';
 const MEMBER = (m) => ['creator', 'administrator', 'member'].includes(m.status) || (m.status === 'restricted' && m.is_member === true);
 const NOT_MEMBER = /user not found|participant_id_invalid|member not found|PARTICIPANT/i;
 
@@ -42,7 +45,8 @@ async function check(tgId, { fresh = false } = {}) {
 }
 
 // O'quvchiga ko'rsatiladigan ro'yxat: obuna bo'lishi kerak bo'lgan kanallar va (bo'lsa) Instagram
-const payload = (missing) => ({ chats: missing.map(({ chat_id, title, url, type }) => ({ chat_id, title, url, type })), instagram: instagram() || null });
+const payload = (missing) => ({ chats: missing.map((c) => ({ chat_id: c.chat_id, title: name(c), url: c.url, type: c.type })),
+  instagram: instagram() || null, instagram_label: igLabel() });
 
 const clearCache = (tgId) => (tgId ? cache.delete(tgId) : cache.clear());
 
@@ -61,4 +65,4 @@ let changed = null;
 const changedAt = () => (changed ??= settings.getKey('sub_changed_at', 0));
 function markChanged() { changed = now(); settings.setKey('sub_changed_at', changed); clearCache(); }
 
-module.exports = { check, requireFor, payload, required, instagram, clearCache, changedAt, markChanged };
+module.exports = { check, requireFor, payload, required, instagram, igLabel, name, clearCache, changedAt, markChanged };

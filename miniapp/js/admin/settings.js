@@ -52,42 +52,96 @@ export async function renderSettings(el) {
 
 // ---------------------------------------------------------------- majburiy obuna
 // Kino botlardagi kabi: o'quvchi ro'yxatdagi hamma kanal va guruhlarga obuna bo'lmaguncha testlarni ishlay olmaydi.
+const SUB_ICON = (t) => (t === 'channel' ? '📢' : '👥');
+const IG_DEFAULT = 'Instagram sahifamiz';
+
 function subscriptionPanel(el, d) {
   const s = d.settings, ro = isSuper() ? '' : 'disabled';
+  const botName = d.bot.username ? '@' + d.bot.username : 'Bot';
   const box = document.createElement('div');
   el.prepend(box);
-  let list = s.required_chats.map((c) => ({ key: String(c.chat_id), title: c.title, type: c.type }));
+  const fromSaved = (chats) => chats.map((c) => ({ key: String(c.chat_id), title: c.title, type: c.type, label: c.label || '' }));
+  let list = fromSaved(s.required_chats);
+  let ig = s.instagram_url || '', igLabel = s.instagram_label || '';
   const known = d.groups.filter((g) => g.type !== 'private' && g.bot_status === 'administrator');
+  const step = (n, title, body) => html`<div style="display:flex;gap:10px;margin-top:14px"><span class="pill on" style="height:24px;min-width:24px;justify-content:center">${n}</span>
+    <div class="grow"><b>${title}</b>${body}</div></div>`;
+
+  // O'ng tomon: o'quvchi botda ko'radigan xabar (Telegram uslubida) — har bir o'zgarishda darhol yangilanadi
+  const preview = () => {
+    const p = $('#sub-prev', box);
+    if (!p) return;
+    const btn = (t) => html`<div style="background:rgba(255,255,255,.92);border-radius:8px;padding:9px 10px;margin-top:4px;text-align:center;font-weight:600;color:#2a7ab0;font-size:14px">${t}</div>`;
+    mount(p, list.length || ig ? html`<div style="background:#ffffff;border-radius:14px 14px 14px 4px;padding:10px 12px;box-shadow:0 1px 2px rgba(0,0,0,.12);font-size:14px;color:#111">
+        <div style="color:#2a7ab0;font-weight:700;margin-bottom:4px">${botName}</div><div style="white-space:pre-wrap">${d.sub_text}</div></div>
+      ${list.map((c) => btn(`${SUB_ICON(c.type)} ${c.label || c.title || c.key}`))}
+      ${ig ? btn(`📸 ${igLabel || IG_DEFAULT}`) : ''}
+      ${btn('✅ Tekshirish')}`
+      : html`<p class="hint" style="text-align:center;padding:30px 10px">Ro'yxat bo'sh — o'quvchi to'g'ridan-to'g'ri «🚀 MATEMATIKANI BOSHLASH» tugmasini ko'radi.</p>`);
+  };
+
   const draw = () => mount(box, html`<div class="panel" style="margin-top:0"><h3>📢 Majburiy obuna <span class="hint">${list.length ? `${list.length} ta kanal/guruh — yoqilgan` : "o'chiq"}</span></h3>
-    <p class="hint" style="margin-bottom:10px">O'quvchi botga kirganda yoki Mini App'ni ochganda shu kanal va guruhlar ro'yxati «Obuna bo'lish» tugmalari bilan chiqadi.
-      Hammasiga obuna bo'lib, «✅ Tekshirish» tugmasini bosmaguncha testlarni ishlay olmaydi. Hozir foydalanayotganlar ham 30 daqiqa ichida tekshiriladi.
-      <b>Bot har bir kanal va guruhda admin bo'lishi shart</b> — aks holda a'zolikni tekshira olmaydi. Adminlar va ruxsat ro'yxatidagi ustozlar tekshirilmaydi.</p>
-    <div class="tbl-wrap"><table class="tbl"><tbody>${list.length ? list.map((c, i) => html`<tr><td>${c.type === 'channel' ? '📢' : '👥'} <b>${c.title || c.key}</b><br><span class="hint">${c.key}</span></td>
-      <td style="text-align:right">${ro ? '' : html`<button class="a-btn sm ghost" data-act="sub-del" data-i="${i}">🗑</button>`}</td></tr>`) : html`<tr><td class="hint">Ro'yxat bo'sh — majburiy obuna o'chiq.</td></tr>`}</tbody></table></div>
-    ${ro ? '' : html`<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">
-      <select class="input" id="sub-known" style="width:auto;min-width:200px"><option value="">— bot admin bo'lgan chatlar —</option>
-        ${known.filter((g) => !list.some((c) => c.key === String(g.chat_id))).map((g) => html`<option value="${g.chat_id}">${g.type === 'channel' ? '📢' : '👥'} ${g.title || g.chat_id}</option>`)}</select>
-      <input class="input grow" id="sub-key" placeholder="yoki @kanal_nomi / -1001234567890" style="min-width:180px">
-      <button class="a-btn ghost" data-act="sub-add">＋ Qo'shish</button></div>`}
-    <label class="field" style="margin-top:12px"><span>📸 Instagram sahifa (ixtiyoriy)</span><input class="input" id="sub-ig" value="${s.instagram_url || ''}" placeholder="https://instagram.com/akkaunt" ${ro}>
-      <span class="hint">Instagram obunasini hech qaysi bot tekshira olmaydi (Instagram bunga imkon bermaydi) — havola ro'yxatda tugma bo'lib ko'rinadi, lekin tekshirilmaydi.</span></label>
-    ${ro ? '' : html`<div class="row" style="margin-top:10px"><span class="grow"></span><button class="a-btn" data-act="sub-save">💾 Majburiy obunani saqlash</button></div>`}</div>`);
-  draw();
+    <p class="hint">O'quvchi botda /start bosganda, Mini App'ni ochganda va har bir testni boshlaganda tekshiriladi: ro'yxatdagi hammasiga obuna bo'lmaguncha test ishlay olmaydi.
+      Saqlaganingizdan so'ng hozir kirib turganlar ham darhol tekshiriladi. Adminlar va ruxsat ro'yxatidagi ustozlar tekshirilmaydi.</p>
+    <div class="grid2" style="align-items:start;gap:18px">
+    <div>
+      ${step(1, 'Botni kanal yoki guruhga admin qiling', html`<p class="hint" style="margin:4px 0 0">Kanal → ✏️ Tahrirlash → Administratorlar → Admin qo'shish → <code class="k">${botName}</code> ni toping.
+        <b>«Foydalanuvchilarni taklif qilish»</b> huquqini yoqib qo'ying — bot shu orqali obuna havolasini oladi. Bot admin bo'lmasa, a'zolikni tekshira olmaydi va saqlashda xato chiqadi.</p>`)}
+      ${step(2, 'Kanal yoki guruhni qo\'shing', html`<p class="hint" style="margin:4px 0 8px">Eng osoni — ro'yxatdan tanlang (bot admin bo'lgan chatlar shu yerda chiqadi).
+        Yoki yozing: ochiq kanal uchun <code class="k">@kanal_nomi</code> yoki <code class="k">https://t.me/kanal_nomi</code>, yopiq kanal uchun ID <code class="k">-1001234567890</code>.
+        Yopiq kanalning <code class="k">t.me/+…</code> taklif havolasi ishlamaydi — uni ro'yxatdan tanlang.</p>
+        ${ro ? '' : html`<div class="row" style="gap:8px;flex-wrap:wrap">
+          <select class="input" id="sub-known" style="width:auto;min-width:200px"><option value="">— bot admin bo'lgan chatlar —</option>
+            ${known.filter((g) => !list.some((c) => c.key === String(g.chat_id))).map((g) => html`<option value="${g.chat_id}">${SUB_ICON(g.type)} ${g.title || g.chat_id}</option>`)}</select>
+          <input class="input grow" id="sub-key" placeholder="@kanal_nomi yoki https://t.me/kanal_nomi" style="min-width:180px">
+          <button class="a-btn ghost" data-act="sub-add">＋ Qo'shish</button></div>`}`)}
+      ${step(3, 'Tugmada nima deb chiqsin? (ixtiyoriy)', html`<p class="hint" style="margin:4px 0 8px">Bo'sh qoldirsangiz, kanalning Telegram'dagi nomi chiqadi. Masalan: «Matematika kanalimiz», «3-sinf guruhi».
+        Oldidagi belgi avtomatik: 📢 — kanal, 👥 — guruh.</p>
+        <div class="tbl-wrap"><table class="tbl"><tbody>${list.length ? list.map((c, i) => html`<tr>
+          <td style="width:42%">${SUB_ICON(c.type)} <b>${c.title || c.key}</b><br><span class="hint">${c.key}</span></td>
+          <td><input class="input" data-label="${i}" maxlength="40" value="${c.label}" placeholder="${c.title || 'Kanal nomi'}" ${ro}></td>
+          <td style="text-align:right;width:44px">${ro ? '' : html`<button class="a-btn sm ghost" data-act="sub-del" data-i="${i}" title="Olib tashlash">🗑</button>`}</td></tr>`)
+          : html`<tr><td class="hint">Hali kanal qo'shilmagan — majburiy obuna o'chiq.</td></tr>`}</tbody></table></div>`)}
+      ${step(4, 'Instagram (ixtiyoriy)', html`<p class="hint" style="margin:4px 0 8px">Instagram'da profilingizni oching → <b>«Profilni ulashish»</b> → <b>«Havolani nusxalash»</b> → shu yerga qo'ying.
+        Yoki faqat akkaunt nomini yozing: <code class="k">@akkaunt</code>. Post yoki reels havolasi emas, profil havolasi bo'lsin.
+        Instagram obunasini hech qaysi bot tekshira olmaydi (Instagram bunga imkon bermaydi) — tugma ko'rinadi, lekin tekshirilmaydi.</p>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <input class="input grow" id="sub-ig" value="${ig}" placeholder="https://instagram.com/akkaunt yoki @akkaunt" style="min-width:200px" ${ro}>
+          <input class="input" id="sub-iglabel" value="${igLabel}" maxlength="40" placeholder="Tugma: ${IG_DEFAULT}" style="width:auto;min-width:170px" ${ro}></div>`)}
+      ${ro ? '' : html`<div class="row" style="margin-top:16px"><span class="grow"></span><button class="a-btn" data-act="sub-save">💾 ${list.length || ig ? 'Majburiy obunani saqlash' : "Saqlash (obuna o'chiq)"}</button></div>`}
+    </div>
+    <div style="position:sticky;top:10px">
+      <div class="hint" style="margin-bottom:6px;font-weight:700">📱 Botda shunday ko'rinadi</div>
+      <div id="sub-prev" style="background:linear-gradient(160deg,#cfe3c3,#a9cf9c);border-radius:16px;padding:14px;min-height:160px"></div>
+      <p class="hint" style="margin-top:8px">Faqat o'quvchi hali obuna bo'lmagan kanallar ko'rsatiladi. Mini App'da ham xuddi shu ro'yxat «Bir qadam qoldi! 🚀» oynasida chiqadi.
+        «✅ Tekshirish» bosilganda hammasiga obuna bo'lgan bo'lsa — «🚀 MATEMATIKANI BOSHLASH» tugmasi ochiladi.</p>
+    </div></div></div>`);
+  const redraw = () => { draw(); preview(); };
+  redraw();
+  box.addEventListener('input', (e) => {
+    const t = e.target;
+    if (t.dataset.label !== undefined) list[Number(t.dataset.label)].label = t.value;
+    else if (t.id === 'sub-ig') ig = t.value.trim();
+    else if (t.id === 'sub-iglabel') igLabel = t.value;
+    else return;
+    preview();
+  });
   actions(box, {
     'sub-add': () => {
       const key = $('#sub-known', box).value || $('#sub-key', box).value.trim();
-      if (!key) return toast('Kanalni tanlang yoki @username / ID yozing', 'err');
+      if (!key) return toast('Kanalni ro\'yxatdan tanlang yoki @kanal_nomi / t.me havolasini yozing', 'err');
       const g = known.find((x) => String(x.chat_id) === key);
-      if (!list.some((c) => c.key === key)) list.push({ key, title: g?.title || key, type: g?.type || (key.startsWith('@') ? 'channel' : '') });
-      draw();
+      if (!list.some((c) => c.key === key)) list.push({ key, title: g?.title || '', type: g?.type || 'channel', label: '' });
+      redraw();
     },
-    'sub-del': (b) => { list.splice(Number(b.dataset.i), 1); draw(); },
+    'sub-del': (b) => { list.splice(Number(b.dataset.i), 1); redraw(); },
     'sub-save': async () => {
-      const r = await api('/api/admin/subscription', { method: 'PUT', body: { chats: list.map((c) => c.key), instagram_url: $('#sub-ig', box).value.trim() } });
-      list = r.required_chats.map((c) => ({ key: String(c.chat_id), title: c.title, type: c.type }));
-      s.required_chats = r.required_chats; s.instagram_url = r.instagram_url;
-      toast(r.required_chats.length ? `Saqlandi: ${r.required_chats.length} ta kanal/guruh majburiy` : "Majburiy obuna o'chirildi", 'ok', 4000);
-      draw();
+      const r = await api('/api/admin/subscription', { method: 'PUT', body: { chats: list.map((c) => ({ key: c.key, label: c.label })), instagram_url: ig, instagram_label: igLabel } });
+      list = fromSaved(r.required_chats);
+      ig = r.instagram_url; igLabel = r.instagram_label;
+      s.required_chats = r.required_chats; s.instagram_url = ig; s.instagram_label = igLabel;
+      toast(r.required_chats.length ? `Saqlandi: ${r.required_chats.length} ta kanal/guruh majburiy. Botda o'ngdagidek chiqadi.` : "Majburiy obuna o'chirildi", 'ok', 5000);
+      redraw();
     },
   });
 }

@@ -60,8 +60,8 @@ function rememberChat(chat, botStatus) {
 // ---------------------------------------------------------------- majburiy obuna
 const SUB_TEXT = "🔔 Testlarni ishlash uchun avval quyidagi kanal va guruhlarga obuna bo'ling.\n\nObuna bo'lgach, «✅ Tekshirish» tugmasini bosing 👇";
 function subKeyboard(missing) {
-  const rows = missing.map((c) => [{ text: `${c.type === 'channel' ? '📢' : '👥'} ${c.title}`, url: c.url }]);
-  if (subscription.instagram()) rows.push([{ text: '📸 Instagram sahifamiz', url: subscription.instagram() }]);
+  const rows = missing.map((c) => [{ text: `${c.type === 'channel' ? '📢' : '👥'} ${subscription.name(c)}`, url: c.url }]);
+  if (subscription.instagram()) rows.push([{ text: `📸 ${subscription.igLabel()}`, url: subscription.instagram() }]);
   rows.push([{ text: '✅ Tekshirish', callback_data: 'sub:check' }]);
   return { inline_keyboard: rows };
 }
@@ -75,7 +75,7 @@ async function onSubCheck(c) {
   const where = { chat_id: c.message.chat.id, message_id: c.message.message_id };
   if (!s.ok) {
     await tg('editMessageReplyMarkup', { ...where, reply_markup: subKeyboard(s.missing) }).catch(() => {});
-    return answer(`❌ Hali obuna bo'lmadingiz: ${s.missing.map((x) => x.title).join(', ')}`, true);
+    return answer(`❌ Hali obuna bo'lmadingiz: ${s.missing.map(subscription.name).join(', ')}`, true);
   }
   await tg('editMessageText', { ...where, text: `✅ Rahmat! Obuna tasdiqlandi.\n\n${START_TEXT}`, reply_markup: startKeyboard(!!get('SELECT 1 FROM admins WHERE tg_id=?', c.from.id)) }).catch(() => {});
   return answer('✅ Obuna tasdiqlandi!');
@@ -179,4 +179,4 @@ async function start() {
 
 function stop() { state.stopped = true; releaseLock(); }
 
-module.exports = { start, stop, status, onUpdate, botId, START_TEXT };
+module.exports = { start, stop, status, onUpdate, botId, START_TEXT, SUB_TEXT };

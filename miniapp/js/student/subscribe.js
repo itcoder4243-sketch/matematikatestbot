@@ -16,7 +16,7 @@ export function subscribeScreen(e, retry, { back = null, again = false } = {}) {
     <p class="muted" style="margin:6px 0 14px">Testlarni ishlash uchun quyidagi ${d.chats.length > 1 ? 'kanal va guruhlarga' : 'kanalga'} obuna bo'ling, so'ng «✅ Tekshirish» tugmasini bosing.</p>
     <div class="stack" style="gap:10px">
       ${d.chats.map((c) => html`<button class="btn block ghost" data-url="${c.url}" style="justify-content:space-between;text-align:left;gap:10px"><span>${icon(c.type)} ${c.title}</span><span style="white-space:nowrap;font-size:13px">➕ Obuna</span></button>`)}
-      ${d.instagram ? html`<button class="btn block ghost" data-url="${d.instagram}" style="justify-content:space-between;text-align:left;gap:10px"><span>📸 Instagram sahifamiz</span><span style="white-space:nowrap;font-size:13px">➕ Kuzatish</span></button>` : ''}
+      ${d.instagram ? html`<button class="btn block ghost" data-url="${d.instagram}" style="justify-content:space-between;text-align:left;gap:10px"><span>📸 ${d.instagram_label || 'Instagram sahifamiz'}</span><span style="white-space:nowrap;font-size:13px">➕ Kuzatish</span></button>` : ''}
       <button class="btn block" id="sub-check" style="margin-top:6px">✅ Tekshirish</button>
       ${back ? html`<button class="btn block ghost" id="sub-back">⬅ Orqaga</button>` : ''}
     </div></div></div>`);

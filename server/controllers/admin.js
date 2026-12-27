@@ -465,9 +465,19 @@ route('DELETE', '/api/admin/broadcasts/:id', (ctx) => {
 
 // ---------------------------------------------------------------- majburiy obuna (superadmin)
 // Har bir kanal/guruh uchun: bot u yerda admin bo'lishi (a'zolikni faqat shunda tekshira oladi) va havola olinadi.
-async function requiredChat(key) {
-  key = String(key).trim();
-  if (!/^(@[A-Za-z0-9_]{4,64}|-?\d{5,20})$/.test(key)) bad(`«${key}» — kanal @username yoki ID (masalan, -1001234567890) ko'rinishida bo'lsin`);
+// Qabul qilinadi: @kanal, kanal, https://t.me/kanal, t.me/kanal yoki ID (-1001234567890).
+// Yopiq kanalning taklif havolasi (t.me/+…) orqali kanalni aniqlab bo'lmaydi — ID kerak.
+function chatKey(raw) {
+  let key = String(raw).trim();
+  if (/^(https?:\/\/)?(t\.me|telegram\.me)\/(\+|joinchat\/)/i.test(key)) bad(`«${key}» — yopiq kanalning taklif havolasi. Uning o'rniga ro'yxatdan tanlang yoki kanal ID sini (-100…) yozing.`);
+  const m = /^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([A-Za-z0-9_]{4,64})\/?$/i.exec(key);
+  if (m) key = '@' + m[1];
+  else if (/^[A-Za-z][A-Za-z0-9_]{3,63}$/.test(key)) key = '@' + key;
+  return key;
+}
+async function requiredChat(raw) {
+  const key = chatKey(raw);
+  if (!/^(@[A-Za-z0-9_]{4,64}|-?\d{5,20})$/.test(key)) bad(`«${raw}» — kanalni @username, t.me/username havolasi yoki ID (masalan, -1001234567890) ko'rinishida yozing`);
   let chat, me;
   try {
     chat = await tg('getChat', { chat_id: key });
@@ -480,22 +490,32 @@ async function requiredChat(key) {
   if (!url) bad(`«${chat.title}» uchun taklif havolasini olib bo'lmadi. Botga «Foydalanuvchilarni taklif qilish» huquqini bering.`);
   return { chat_id: chat.id, title: String(chat.title || '').slice(0, 100), type: chat.type, url };
 }
+// Instagram: @akkaunt, akkaunt yoki profil havolasi (ilovadan ulashilgan ?igsh=… bilan ham) → https://instagram.com/akkaunt
+function instagramUrl(raw) {
+  const v = String(raw || '').trim();
+  if (!v) return '';
+  const m = /^(?:https?:\/\/)?(?:www\.|m\.)?instagram\.com\/([A-Za-z0-9_.]{1,30})\/?(?:[?#].*)?$/i.exec(v) || /^@?([A-Za-z0-9_.]{1,30})$/.exec(v);
+  if (!m || /^(p|reel|reels|stories|explore)$/i.test(m[1])) bad("Instagram: akkaunt nomini (@akkaunt) yoki profil havolasini (https://instagram.com/akkaunt) yozing — post yoki reels havolasi emas");
+  return `https://instagram.com/${m[1]}`;
+}
+const label = (v) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 40);
 route('PUT', '/api/admin/subscription', async (ctx) => {
-  const keys = (Array.isArray(ctx.body.chats) ? ctx.body.chats : []).map(String).filter((x) => x.trim());
-  if (keys.length > 10) bad("Ko'pi bilan 10 ta kanal yoki guruh");
+  // chats: ['@kanal', …] yoki [{ key: '@kanal', label: 'Tugmadagi nom' }, …]
+  const items = (Array.isArray(ctx.body.chats) ? ctx.body.chats : []).map((x) => (typeof x === 'object' && x ? { key: String(x.key || ''), label: label(x.label) } : { key: String(x), label: '' }))
+    .filter((x) => x.key.trim());
+  if (items.length > 10) bad("Ko'pi bilan 10 ta kanal yoki guruh");
   const chats = [];
-  for (const k of keys) { const c = await requiredChat(k); if (!chats.some((x) => x.chat_id === c.chat_id)) chats.push(c); }
-  const ig = String(ctx.body.instagram_url || '').trim();
-  if (ig && !/^https:\/\/(www\.)?instagram\.com\/[A-Za-z0-9_.]{1,60}\/?(\?[^\s]*)?$/.test(ig)) bad("Instagram havolasi https://instagram.com/akkaunt ko'rinishida bo'lsin");
-  const s = settings.update({ required_chats: chats, instagram_url: ig });
+  for (const it of items) { const c = await requiredChat(it.key); if (!chats.some((x) => x.chat_id === c.chat_id)) chats.push({ ...c, label: it.label }); }
+  const ig = instagramUrl(ctx.body.instagram_url);
+  const s = settings.update({ required_chats: chats, instagram_url: ig, instagram_label: label(ctx.body.instagram_label) });
   subscription.markChanged();
   L(ctx, 'subscription.update', null, { chats: chats.map((c) => c.chat_id), instagram: !!ig });
-  return { required_chats: s.required_chats, instagram_url: s.instagram_url };
+  return { required_chats: s.required_chats, instagram_url: s.instagram_url, instagram_label: s.instagram_label };
 }, SUPER);
 
 // ---------------------------------------------------------------- sozlamalar (superadmin)
 route('GET', '/api/admin/settings', () => ({
-  settings: settings.all(), bot: bot.status(),
+  settings: settings.all(), bot: bot.status(), sub_text: bot.SUB_TEXT,
   groups: all('SELECT * FROM telegram_groups ORDER BY updated_at DESC'),
 }), ADMIN);
 

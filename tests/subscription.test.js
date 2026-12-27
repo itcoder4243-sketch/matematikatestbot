@@ -122,6 +122,39 @@ test("kirib turgan o'quvchi: kanaldan chiqsa test boshlanmaydi; admin yangi kana
   assert.equal((await tgLogin(id)).status, 200, "yangi kanalga ham obuna bo'lgach — kiradi");
 });
 
+test("admin: t.me havola va nom qabul qilinadi, tugma nomi botda va Mini App'da chiqadi; Instagram havolasi tozalanadi", async () => {
+  const token = await ctx.login(SUPER);
+  const save = (body) => ctx.req('PUT', '/api/admin/subscription', { token, body, ip: '10.9.9.9' });
+  let r = await save({ chats: [{ key: 'https://t.me/matem_kanal', label: '  Matematika   kanalimiz ' }, 'guruh_3sinf'], instagram_url: 'https://www.instagram.com/matem.uz/?igsh=abc123', instagram_label: 'Bizni kuzating' });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.deepEqual(r.data.required_chats.map((c) => c.url), ['https://t.me/matem_kanal', 'https://t.me/guruh_3sinf']);
+  assert.equal(r.data.required_chats[0].label, 'Matematika kanalimiz', "bo'shliqlar tozalanadi");
+  assert.equal(r.data.required_chats[1].label, '', "nom berilmasa — bo'sh (Telegram nomi ishlatiladi)");
+  assert.equal(r.data.instagram_url, 'https://instagram.com/matem.uz');
+
+  assert.equal((await save({ chats: [], instagram_url: '@matem.uz' })).data.instagram_url, 'https://instagram.com/matem.uz', '@akkaunt ham bo\'ladi');
+  const post = await save({ chats: [], instagram_url: 'https://instagram.com/p/Cxyz123/' });
+  assert.equal(post.status, 400, 'post havolasi — profil emas');
+  const invite = await save({ chats: ['https://t.me/+AbCdEf123'] });
+  assert.equal(invite.status, 400);
+  assert.match(invite.data.error, /taklif havolasi/);
+
+  await save({ chats: [{ key: '@matem_kanal', label: 'Matematika kanalimiz' }], instagram_url: '@matem.uz', instagram_label: 'Bizni kuzating' });
+  const id = 6505;
+  const login = await tgLogin(id);
+  assert.equal(login.status, 403);
+  assert.deepEqual(login.data.data.chats.map((c) => c.title), ['Matematika kanalimiz'], "Mini App'da admin bergan nom");
+  assert.equal(login.data.data.instagram_label, 'Bizni kuzating');
+
+  push({ message: { message_id: 1, chat: { id, type: 'private' }, from: { id, first_name: 'Vali' }, text: '/start' } });
+  const m = await until(() => calls('sendMessage').find((c) => c.params.chat_id === id));
+  const texts = m.params.reply_markup.inline_keyboard.flat().map((b) => b.text);
+  assert.deepEqual(texts, ['📢 Matematika kanalimiz', '📸 Bizni kuzating', '✅ Tekshirish']);
+
+  const st = await A.call('GET', '/api/admin/settings');
+  assert.match(st.sub_text, /obuna bo'ling/, "admin panel ko'rinishi uchun bot matni beriladi");
+});
+
 test("majburiy obuna o'chirilsa — hamma yana kira oladi", async () => {
   await A.call('PUT', '/api/admin/subscription', { chats: [], instagram_url: '' });
   assert.equal((await tgLogin(6303)).status, 200);

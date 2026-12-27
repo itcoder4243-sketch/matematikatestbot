@@ -41,7 +41,7 @@ async function mockTelegram() {
       }
       if (method === 'getChat') {
         const at = String(params.chat_id).startsWith('@');
-        return reply({ id: at ? -100999 : Number(params.chat_id), title: 'Chat ' + params.chat_id, type: (m.chatTypes || {})[params.chat_id] || 'channel', username: at ? String(params.chat_id).slice(1) : undefined });
+        return reply({ id: at ? -100900 - [...String(params.chat_id)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 99991, 7) : Number(params.chat_id), title: 'Chat ' + params.chat_id, type: (m.chatTypes || {})[params.chat_id] || 'channel', username: at ? String(params.chat_id).slice(1) : undefined });
       }
       if (method === 'exportChatInviteLink') return reply('https://t.me/+inv' + Math.abs(Number(params.chat_id)));
       if (method === 'sendPoll') { m.seq++; return reply({ message_id: m.seq, poll: { id: 'poll' + m.seq } }); }
