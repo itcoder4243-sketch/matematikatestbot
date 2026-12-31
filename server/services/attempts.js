@@ -4,7 +4,7 @@
 'use strict';
 const crypto = require('node:crypto');
 const { get, all, run, tx } = require('../database/db');
-const { now, dayStart } = require('../utils/time');
+const { now, dayKey, dayStart } = require('../utils/time');
 const { HttpError, bad, notFound, forbidden } = require('../utils/http');
 const Q = require('./questions');
 const G = require('./gamification');
@@ -172,20 +172,17 @@ function finish(user, id) {
     const mark = G.markOf(percent);
     const duration = Math.max(1, Math.round((finishedAt - a.started_at) / 1000));
 
-    // XP: shu testni bugun qayta-qayta ishlash kamroq XP beradi (ball "yig'ish" emas, o'rganish uchun)
-    const key = a.test_id ? ['test_id=?', a.test_id] : a.topic_id && a.mode === 'topic' ? ["mode='topic' AND topic_id=?", a.topic_id] : ['mode=?', a.mode];
-    const sameToday = get(`SELECT COUNT(*) n FROM test_attempts WHERE user_id=? AND finished_at >= ? AND id<>? AND ${key[0]}`, user.id, dayStart(), a.id, key[1]).n;
-    const factor = [1, 0.5, 0.25, 0][Math.min(sameToday, 3)];
+    // XP: to'g'ri javob har doim rag'batlanadi; bir testni bugun qayta-qayta ishlash kamroq beradi (o'rganish uchun, "yig'ish" emas)
+    const rw = reward(a, finishedAt);
     const answered = correct + wrong;
     let xp = answered ? Math.round(score / 2) + 10 + (percent >= 100 && total >= 5 ? 20 : 0) : 0;
-    xp = Math.round(xp * factor);
+    xp = correct ? Math.max(correct, Math.round(xp * rw.factor)) : Math.round(xp * rw.factor);
 
     // Yulduz va ball: har bir test/mavzu bo'yicha eng yaxshi natija hisobga olinadi
     let starInc = 0, scoreInc = 0;
-    if (a.mode === 'test' || a.mode === 'topic') {
-      const prev = get(`SELECT COALESCE(MAX(stars),0) s, COALESCE(MAX(score),0) sc FROM test_attempts WHERE user_id=? AND finished_at IS NOT NULL AND id<>? AND ${key[0]}`, user.id, a.id, key[1]);
-      starInc = Math.max(0, stars - prev.s);
-      scoreInc = Math.max(0, score - prev.sc);
+    if (rw.best) {
+      starInc = Math.max(0, stars - rw.prevStars);
+      scoreInc = Math.max(0, score - rw.prevScore);
     }
     run(`UPDATE test_attempts SET finished_at=?, correct=?, wrong=?, skipped=?, percent=?, score=?, xp=?, stars=?, mark=?, duration_sec=? WHERE id=?`,
       finishedAt, correct, wrong, skipped, percent, score, xp, stars, mark, duration, a.id);
@@ -208,6 +205,40 @@ function finish(user, id) {
 }
 
 // ---------------------------------------------------------------- natija va tahlil
+// Urinishning mukofot qoidasi (tugatishda ham, natija ekranidagi tushuntirishda ham shu ishlatiladi):
+//  - bir xil test/mavzu o'sha kuni: 1-marta 100%, 2-marta 50%, keyin 25% (hech qachon 0 emas);
+//  - tezkor mashq va xatolar ustida (har safar yangi savollar): kuniga 5 tagacha 100%, keyin 50%;
+//  - ball va yulduz (test/mavzu): faqat shu test bo'yicha oldingi eng yaxshi natijadan oshgan qismi qo'shiladi.
+const REPEAT = [1, 0.5, 0.25];
+const PRACTICE_FULL = 5;
+function reward(a, at) {
+  const key = a.test_id ? ['test_id=?', a.test_id] : a.topic_id && a.mode === 'topic' ? ["mode='topic' AND topic_id=?", a.topic_id] : ['mode=?', a.mode];
+  const from = dayStart(dayKey(at));
+  const n = get(`SELECT COUNT(*) n FROM test_attempts WHERE user_id=? AND finished_at >= ? AND finished_at IS NOT NULL AND id<? AND ${key[0]}`, a.user_id, from, a.id, key[1]).n;
+  const practice = a.mode === 'quick' || a.mode === 'mistakes';
+  const factor = practice ? (n < PRACTICE_FULL ? 1 : 0.5) : REPEAT[Math.min(n, REPEAT.length - 1)];
+  const best = a.mode === 'test' || a.mode === 'topic';
+  const prev = best ? get(`SELECT COALESCE(MAX(stars),0) s, COALESCE(MAX(score),0) sc FROM test_attempts WHERE user_id=? AND finished_at IS NOT NULL AND id<? AND ${key[0]}`, a.user_id, a.id, key[1]) : { s: 0, sc: 0 };
+  return { nth: n + 1, practice, factor, best, prevStars: prev.s, prevScore: prev.sc };
+}
+
+// Natija ekrani uchun: XP nega kamaygani va ball qanday qo'shilgani — bola "ball bermadi" deb o'ylamasligi uchun
+function rewardNotes(a) {
+  const rw = reward(a, a.finished_at);
+  const notes = {};
+  if (rw.factor < 1 && a.xp > 0) {
+    notes.xp = rw.practice
+      ? `Bugun ${rw.nth}-mashq — XP yarmi beriladi. Yangi testlar to'liq XP beradi! 🚀`
+      : `Bu testni bugun ${rw.nth}-marta ishlayapsiz — XP ${Math.round(rw.factor * 100)}%. Boshqa testlarni ishlasangiz to'liq XP olasiz! 🚀`;
+  }
+  if (rw.best && a.score > 0) {
+    notes.ball = a.score > rw.prevScore
+      ? (rw.prevScore ? `🏆 Yangi rekord! +${a.score - rw.prevScore} ball` : `🏆 +${a.score} ball`)
+      : `Rekordingiz: ${rw.prevScore} ball — undan oshsangiz ball qo'shiladi 💪`;
+  }
+  return notes;
+}
+
 function result(id, { userId = null, admin = false } = {}) {
   const a = get('SELECT * FROM test_attempts WHERE id=?', id);
   if (!a || (!admin && a.user_id !== userId)) notFound('Natija topilmadi');
@@ -231,7 +262,7 @@ function result(id, { userId = null, admin = false } = {}) {
   return {
     id: a.id, title: a.title, mode: a.mode, test_id: a.test_id, topic_id: a.topic_id,
     total: a.total, correct: a.correct, wrong: a.wrong, skipped: a.skipped, percent: a.percent, score: a.score, max_score: a.max_score,
-    xp: a.xp, stars: a.stars, mark: a.mark, duration_sec: a.duration_sec, time_limit_sec: Math.round((a.deadline_at - a.started_at) / 1000),
+    xp: a.xp, notes: rewardNotes(a), stars: a.stars, mark: a.mark, duration_sec: a.duration_sec, time_limit_sec: Math.round((a.deadline_at - a.started_at) / 1000),
     started_at: a.started_at, finished_at: a.finished_at, motivation: lv, review,
   };
 }

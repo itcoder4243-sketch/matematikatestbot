@@ -24,7 +24,10 @@ export async function renderResult(id) {
         <div class="val"><b id="pct">0%</b><span>${r.correct} / ${r.total} to'g'ri</span></div></div>
       <div class="big-stars">${[0, 1, 2].map((i) => html`<span class="${i < r.stars ? 'on' : ''}">★</span>`)}</div>
       <p class="muted" style="font-weight:700;margin:4px 0 10px">${r.motivation.text}</p>
-      ${r.xp ? html`<span class="xp-pill">⚡ +${r.xp} XP</span>` : html`<span class="chip gray">Bu testni bugun ko'p ishladingiz — XP ertaga to'liq beriladi</span>`}
+      <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap">
+        ${r.xp ? html`<span class="xp-pill">⚡ +${r.xp} XP</span>` : html`<span class="chip gray">Javob berilmadi — XP yo'q</span>`}
+        ${r.notes?.ball ? html`<span class="chip ${r.notes.ball.startsWith('🏆') ? 'green' : 'purple'}">${r.notes.ball}</span>` : ''}</div>
+      ${r.notes?.xp ? html`<p class="muted small" style="margin:8px 0 0">${r.notes.xp}</p>` : ''}
     </div>
     ${extra.levelUp ? html`<div class="ach-pop" style="background:linear-gradient(135deg,#e0e7ff,#c7d2fe)"><span class="ai">${extra.levelUp.icon}</span>
       <div><b>Yangi daraja!</b><div>${extra.levelUp.title}</div></div></div>` : ''}
